@@ -4,7 +4,7 @@ interface Props {
   title?: string;
 }
 
-/** Clipped-frame cowork mark — quiet cool blue, sharp radii. */
+/** AC stroke monogram — cool slate A + accent C. */
 export function LogoMark({ size = 18, className, title = "Agent Cowork" }: Props) {
   return (
     <svg
@@ -18,12 +18,24 @@ export function LogoMark({ size = 18, className, title = "Agent Cowork" }: Props
       aria-label={title}
     >
       <path
-        fill="#64748b"
-        fillRule="evenodd"
-        d="M7.5 4.5h12.2L27.5 12.3V24.5a3 3 0 0 1-3 3h-14a3 3 0 0 1-3-3v-17a3 3 0 0 1 3-3zm1.6 2.1c-.61 0-1.1.49-1.1 1.1v16.8c0 .61.49 1.1 1.1 1.1h14.2c.61 0 1.1-.49 1.1-1.1V13.05L18.85 6.6H9.1z"
+        d="M7.5 24.25 L13.75 7.75 L20 24.25"
+        stroke="#64748b"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      <rect x="9.25" y="17.75" width="5.5" height="5.5" rx="1.15" fill="#64748b" />
-      <rect x="17.25" y="8.75" width="5.5" height="5.5" rx="1.15" fill="#2563eb" />
+      <path
+        d="M10.15 18.35 H17.35"
+        stroke="#64748b"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M24.6 9.55 C20.15 7.55 15.15 9.45 15.15 16 C15.15 22.55 20.15 24.45 24.6 22.45"
+        stroke="#2563eb"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
