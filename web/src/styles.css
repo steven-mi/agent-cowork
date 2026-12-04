@@ -1964,7 +1964,7 @@ code {
 .composer-controls {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   margin-bottom: 10px;
   flex-wrap: wrap;
@@ -1974,10 +1974,9 @@ code {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
   min-width: 0;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .model-picker {
@@ -2060,7 +2059,8 @@ code {
 
 .model-picker-menu {
   position: absolute;
-  right: 0;
+  left: 0;
+  right: auto;
   bottom: calc(100% + 6px);
   z-index: 40;
   list-style: none;
