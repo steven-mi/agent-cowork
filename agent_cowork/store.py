@@ -354,9 +354,28 @@ def find_empty_configuration(
     workspace_path: str | None = None,
     state: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Compatibility helper — prefer the single profile for this harness."""
+    """Newest empty (no messages) chat for ``provider``, if any."""
+    from .sessions import session_message_count
+
     _ = workspace_path
-    return find_configuration_for_provider(provider, state=state)
+    root = state if state is not None else load_state()
+    empties: list[dict[str, Any]] = []
+    for config in root.get("configurations") or []:
+        if not isinstance(config, dict):
+            continue
+        if config.get("provider") != provider or not config.get("id"):
+            continue
+        if config.get("enabled") is False:
+            continue
+        if session_message_count(str(config["id"])) > 0:
+            continue
+        empties.append(config)
+    if not empties:
+        return None
+    return max(
+        empties,
+        key=lambda c: _parse_ts(c.get("updatedAt") or c.get("createdAt")),
+    )
 
 
 def get_or_create_configuration(
@@ -366,15 +385,10 @@ def get_or_create_configuration(
     *,
     enabled: bool | None = None,
 ) -> dict[str, Any]:
-    """Return the one profile for this harness, creating it if missing.
+    """Return the Settings harness profile, creating it if missing.
 
-    Agent Cowork keeps a single configuration per provider — New chat and
-    Settings setup both reuse that profile instead of stacking rows.
-
-    When creating a new profile, ``enabled`` defaults to True (chat/New).
-    Settings setup passes ``enabled=False`` so click-to-edit does not
-    auto-activate; Active requires an explicit Enable in the editor.
-    Existing profiles keep their current enabled state (never flipped here).
+    Used by Settings setup (typically ``enabled=False``). Chat **New** uses
+    ``create_chat`` instead — reuse an empty draft, otherwise open a new thread.
     """
     if provider not in SUPPORTED_PROVIDERS:
         raise ValueError(f"unsupported provider: {provider}")
@@ -411,56 +425,115 @@ def get_or_create_configuration(
     return upsert_configuration(config)
 
 
-def dedupe_empty_configurations() -> dict[str, Any]:
-    """Keep exactly one configuration per harness; drop the rest.
+def create_chat(
+    provider: str,
+    name: str | None = None,
+    workspace_path: str | None = None,
+) -> dict[str, Any]:
+    """Open a chat thread for ``provider``.
 
-    Preference: active over deactivated, has messages, imported, then newest.
-    Returns ``{state, removedIds}``.
+    - If an empty draft already exists for this harness, reuse it (no stack).
+    - If existing chats already have messages, create a fresh draft.
+    - Extra empty drafts are temporary and pruned (keep at most one).
     """
+    if provider not in SUPPORTED_PROVIDERS:
+        raise ValueError(f"unsupported provider: {provider}")
+    prune_empty_chat_drafts(provider)
+    state = load_state()
+    empty = find_empty_configuration(provider, state=state)
+    if empty is not None:
+        next_cfg = deepcopy(empty)
+        dirty = False
+        if workspace_path is not None:
+            want = workspace_path.strip() or None
+            have = next_cfg.get("workspacePath") or None
+            if want != have:
+                if want:
+                    next_cfg["workspacePath"] = want
+                else:
+                    next_cfg.pop("workspacePath", None)
+                dirty = True
+        if dirty:
+            return upsert_configuration(next_cfg)
+        return next_cfg
+
+    template = find_configuration_for_provider(provider, state=state)
+    config = create_blank_configuration(
+        provider,
+        name or "New chat",
+        workspace_path=workspace_path,
+        enabled=True,
+    )
+    if template:
+        config["settings"] = deepcopy(template.get("settings") or config["settings"])
+        if template.get("authMode"):
+            config["authMode"] = template["authMode"]
+        if template.get("executionBackend"):
+            config["executionBackend"] = template["executionBackend"]
+        if template.get("model"):
+            config["model"] = template["model"]
+        # Chats inherit Active/Deactivated from the harness profile.
+        config["enabled"] = template.get("enabled", True) is not False
+    return upsert_configuration(config)
+
+
+def prune_empty_chat_drafts(
+    provider: str | None = None,
+    *,
+    state: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Keep at most one empty (no-message) draft per harness; drop the rest."""
     from .sessions import delete_session, session_message_count
 
-    state = load_state()
-    configs: list[dict[str, Any]] = list(state.get("configurations") or [])
+    root = state if state is not None else load_state()
+    configs: list[dict[str, Any]] = list(root.get("configurations") or [])
     by_provider: dict[str, list[dict[str, Any]]] = {}
-
     for config in configs:
         if not isinstance(config, dict) or not config.get("id"):
             continue
-        provider = str(config.get("provider") or "")
-        if not provider:
+        prov = str(config.get("provider") or "")
+        if not prov:
             continue
-        by_provider.setdefault(provider, []).append(config)
+        if provider is not None and prov != provider:
+            continue
+        if session_message_count(str(config["id"])) > 0:
+            continue
+        by_provider.setdefault(prov, []).append(config)
 
-    keep_ids: set[str] = set()
     removed_ids: list[str] = []
-
+    keep_ids = {str(c.get("id")) for c in configs if c.get("id")}
     for group in by_provider.values():
-        def rank(config: dict[str, Any]) -> tuple[int, int, int, float]:
-            enabled = 0 if config.get("enabled", True) is False else 1
-            has_messages = 1 if session_message_count(str(config["id"])) > 0 else 0
-            imported = 1 if config.get("importedFrom") else 0
-            ts = _parse_ts(config.get("updatedAt") or config.get("createdAt"))
-            return (enabled, has_messages, imported, ts)
-
-        group.sort(key=rank, reverse=True)
-        keep_ids.add(str(group[0]["id"]))
-        for duplicate in group[1:]:
-            removed_ids.append(str(duplicate["id"]))
+        ranked = sorted(
+            group,
+            key=lambda c: _parse_ts(c.get("updatedAt") or c.get("createdAt")),
+            reverse=True,
+        )
+        for extra in ranked[1:]:
+            cid = str(extra["id"])
+            removed_ids.append(cid)
+            keep_ids.discard(cid)
 
     if not removed_ids:
-        return {"state": state, "removedIds": []}
-
-    removed_set = set(removed_ids)
-    state["configurations"] = [
-        c for c in configs if str(c.get("id")) not in removed_set
-    ]
-    save_state(state)
+        return {"state": root, "removedIds": []}
 
     for cid in removed_ids:
         delete_secret(f"{cid}-apiKey")
         delete_secret(f"{cid}-adminKey")
         delete_session(cid)
+
+    root["configurations"] = [
+        c for c in configs if str(c.get("id")) in keep_ids
+    ]
+    save_state(root)
     return {"state": load_state(), "removedIds": removed_ids}
+
+
+def dedupe_empty_configurations() -> dict[str, Any]:
+    """Prune temporary empty chat drafts (at most one empty per harness).
+
+    Chats with messages are never removed.
+    """
+    return prune_empty_chat_drafts()
 
 
 def update_active_workspace(raw: str | None) -> dict[str, Any]:
@@ -549,20 +622,6 @@ def upsert_configuration(config: dict[str, Any]) -> dict[str, Any]:
         elif "agentPath" in next_cfg["settings"]:
             next_cfg["settings"].pop("agentPath", None)
     idx = next((i for i, c in enumerate(configs) if c.get("id") == next_cfg.get("id")), -1)
-    # Enforce one profile per harness: fold new ids into the existing provider row.
-    if idx < 0 and next_cfg.get("provider"):
-        provider_idx = next(
-            (
-                i
-                for i, c in enumerate(configs)
-                if c.get("provider") == next_cfg.get("provider")
-            ),
-            -1,
-        )
-        if provider_idx >= 0:
-            idx = provider_idx
-            next_cfg["id"] = configs[provider_idx]["id"]
-            next_cfg.setdefault("createdAt", configs[provider_idx].get("createdAt"))
     created = idx < 0
     if idx >= 0:
         if "secretRefs" not in next_cfg:

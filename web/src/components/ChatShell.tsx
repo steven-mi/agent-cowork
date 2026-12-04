@@ -342,11 +342,13 @@ export function ChatShell({
   return (
     <main className="chat-shell">
       <div className="chat-top">
-        <div>
-          <h2>{session?.title || (config ? config.name : "New chat")}</h2>
+        <div className="chat-top-copy">
+          <h2 title={session?.title || (config ? config.name : "New chat")}>
+            {session?.title || (config ? config.name : "New chat")}
+          </h2>
           <p className="support">
-            {config && activeProvider
-              ? `${PROVIDER_LABELS[activeProvider]} · messages on disk via local CLI`
+            {config
+              ? "Harnesses used in this session"
               : "Press New in the sidebar, or pick a harness below."}
           </p>
           {config?.workspacePath ? (
@@ -524,7 +526,7 @@ export function ChatShell({
                   >
                     <HarnessLogo
                       provider={p}
-                      size={14}
+                      size={12}
                       className="harness-chip-logo"
                     />
                     <span>{PROVIDER_LABELS[p]}</span>

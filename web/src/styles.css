@@ -282,6 +282,10 @@ code {
   gap: 10px;
 }
 
+.app-shell.sidebar-collapsed {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -295,8 +299,71 @@ code {
   overflow: hidden;
 }
 
+.sidebar-collapsed-rail {
+  align-items: center;
+  padding: 10px 0 12px;
+  gap: 6px;
+}
+
+.sidebar-rail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+
+.sidebar-rail-btn:hover,
+.sidebar-rail-btn:focus-visible {
+  background: var(--fill);
+  color: var(--ink);
+  outline: none;
+}
+
+.sidebar-rail-btn.active {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+.sidebar-rail-spacer {
+  flex: 1;
+  min-height: 8px;
+}
+
 .sidebar-top {
-  padding: 16px 16px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 12px 4px 16px;
+}
+
+.sidebar-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+
+.sidebar-collapse-btn:hover,
+.sidebar-collapse-btn:focus-visible {
+  background: var(--fill);
+  color: var(--ink);
+  outline: none;
 }
 
 .sidebar-brand {
@@ -764,13 +831,10 @@ code {
   font-weight: 550;
   font-size: 13.5px;
   letter-spacing: -0.02em;
-}
-
-.session-item .meta {
-  margin-top: 2px;
-  font-size: 11.5px;
-  color: var(--muted);
-  letter-spacing: -0.01em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .session-item-delete {
@@ -996,12 +1060,21 @@ code {
   border-bottom: 0.5px solid var(--hairline);
 }
 
+.chat-top-copy {
+  min-width: 0;
+  flex: 1;
+}
+
 .chat-top h2 {
   margin: 0;
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.032em;
   line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
 }
 
 .chat-top .support {
@@ -1009,6 +1082,10 @@ code {
   font-size: 12.5px;
   color: var(--muted);
   letter-spacing: -0.012em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
 }
 
 .chat-top .workspace-path {
@@ -1020,7 +1097,7 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: min(520px, 70vw);
+  max-width: 100%;
 }
 
 .session-budget {
@@ -1403,11 +1480,13 @@ code {
   display: flex;
   gap: 0;
   flex-wrap: nowrap;
-  padding: 3px;
+  align-items: center;
+  padding: 2px;
   border-radius: var(--radius-pill);
   background: var(--fill);
   width: fit-content;
   max-width: 100%;
+  min-height: 0;
 }
 
 .model-picker {
@@ -1515,16 +1594,19 @@ code {
 .harness-chip {
   border: none;
   background: transparent;
-  border-radius: var(--radius-sm);
-  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  padding: 6px 10px 6px 10px;
+  font: inherit;
   font-size: 12.5px;
   font-weight: 500;
   letter-spacing: -0.014em;
+  line-height: 1.2;
   color: var(--ink-soft);
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 0;
   transition:
     background var(--ease),
     color var(--ease),
@@ -2216,13 +2298,15 @@ code {
 }
 
 @media (max-width: 900px) {
-  .app-shell {
+  .app-shell,
+  .app-shell.sidebar-collapsed {
     grid-template-columns: 1fr;
     padding: 0;
     gap: 0;
   }
 
-  .sidebar {
+  .sidebar,
+  .sidebar-collapsed-rail {
     display: none;
   }
 

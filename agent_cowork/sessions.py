@@ -157,6 +157,63 @@ def _title_from_content(content: str) -> str:
     return line[:56] + ("…" if len(line) > 56 else "")
 
 
+def build_turn_prompt(configuration_id: str) -> str:
+    """Prompt for the next adapter turn, including prior chat when present.
+
+    Single-message threads send the latest user text alone. Multi-turn threads
+    include the transcript so harness switches and later replies keep context
+    (CLIs are oneshot per turn today).
+    """
+    session = load_session(configuration_id) or ensure_session(configuration_id)
+    chatty: list[dict[str, Any]] = []
+    for message in session.get("messages") or []:
+        if not isinstance(message, dict):
+            continue
+        kind = message.get("kind") or "chat"
+        role = message.get("role")
+        content = str(message.get("content") or "").strip()
+        if not content:
+            continue
+        if kind == "harness_switch":
+            chatty.append({"role": "system", "content": content})
+            continue
+        if role in {"user", "assistant"} and kind == "chat":
+            chatty.append({"role": role, "content": content})
+
+    if not chatty:
+        return ""
+
+    latest_user = next(
+        (m for m in reversed(chatty) if m["role"] == "user"),
+        None,
+    )
+    if latest_user is None:
+        return chatty[-1]["content"]
+
+    prior = [m for m in chatty if m is not latest_user]
+    # Drop trailing system notes after the latest user (shouldn't happen).
+    if not prior:
+        return latest_user["content"]
+
+    lines: list[str] = [
+        "Continue this conversation. Prior messages for context:",
+        "",
+    ]
+    for message in prior:
+        role = message["role"]
+        if role == "user":
+            label = "User"
+        elif role == "assistant":
+            label = "Assistant"
+        else:
+            label = "System"
+        lines.append(f"{label}: {message['content']}")
+        lines.append("")
+    lines.append("Respond to the latest user message:")
+    lines.append(latest_user["content"])
+    return "\n".join(lines).strip()
+
+
 def append_message(
     configuration_id: str,
     *,

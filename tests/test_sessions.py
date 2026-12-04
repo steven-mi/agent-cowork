@@ -111,3 +111,29 @@ def test_session_message_count(data_dir: Path) -> None:
 
 def test_empty_search(data_dir: Path) -> None:
     assert sessions.search_messages("   ")["hits"] == []
+
+
+def test_build_turn_prompt_single_message(data_dir: Path) -> None:
+    cfg = _make_config()
+    sessions.append_message(
+        cfg["id"], role="user", content="just this", provider="claude-code"
+    )
+    assert sessions.build_turn_prompt(cfg["id"]) == "just this"
+
+
+def test_build_turn_prompt_includes_history(data_dir: Path) -> None:
+    cfg = _make_config()
+    sessions.append_message(
+        cfg["id"], role="user", content="first", provider="claude-code"
+    )
+    sessions.append_message(
+        cfg["id"], role="assistant", content="ok", provider="claude-code"
+    )
+    sessions.append_message(
+        cfg["id"], role="user", content="second", provider="claude-code"
+    )
+    prompt = sessions.build_turn_prompt(cfg["id"])
+    assert "first" in prompt
+    assert "ok" in prompt
+    assert prompt.endswith("second")
+    assert "Prior messages for context" in prompt

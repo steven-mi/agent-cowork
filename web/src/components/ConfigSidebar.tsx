@@ -28,6 +28,9 @@ interface Props {
   /** Active harness used when clicking New; null when none are Active. */
   defaultProvider: ProviderKind | null;
   settingsOpen: boolean;
+  /** When true, render a compact rail instead of the full navbar. */
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
   onSelect: (id: string) => void;
   onCreated: (config: AgentConfiguration) => void;
   onDeleted: (id: string) => void;
@@ -158,6 +161,8 @@ export function ConfigSidebar({
   dataDir,
   defaultProvider,
   settingsOpen,
+  collapsed = false,
+  onToggleCollapsed,
   onSelect,
   onCreated,
   onDeleted,
@@ -201,7 +206,7 @@ export function ConfigSidebar({
       onNeedHarness?.();
       return;
     }
-    // Backend reuses the single profile for this Active harness.
+    // Backend reuses an empty draft, or opens a fresh thread when needed.
     const config = await api.createConfiguration(defaultProvider);
     onCreated(config);
     selectChat(config.id);
@@ -279,10 +284,76 @@ export function ConfigSidebar({
     onJumpToMessage?.(selection.configurationId, selection.messageId);
   }
 
-  const history = useMemo(() => recentFirst(configs), [configs]);
+  // Recent = chats without a project folder (Projects section owns the rest).
+  const history = useMemo(
+    () =>
+      recentFirst(
+        configs.filter((c) => !(c.workspacePath || "").trim()),
+      ),
+    [configs],
+  );
   const projectGroups = useMemo(() => groupByProject(configs), [configs]);
   // API already returns only configured/enabled harnesses.
   const visibleBudgets = budgets.filter((row) => row.present);
+
+  if (collapsed) {
+    return (
+      <aside className="sidebar sidebar-collapsed-rail" aria-label="Navigation">
+        <button
+          type="button"
+          className="sidebar-rail-btn"
+          aria-label="Show navigation"
+          title="Show navigation"
+          onClick={onToggleCollapsed}
+        >
+          <LogoMark size={18} className="sidebar-brand-mark" />
+        </button>
+        <button
+          type="button"
+          className="sidebar-rail-btn"
+          aria-label="New chat"
+          title="New chat"
+          onClick={() => void createNew()}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            aria-hidden
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+        <div className="sidebar-rail-spacer" />
+        <button
+          type="button"
+          className={`sidebar-rail-btn ${settingsOpen ? "active" : ""}`}
+          aria-label="Settings"
+          title="Settings"
+          onClick={onOpenSettings}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+      </aside>
+    );
+  }
 
   return (
     <aside className="sidebar">
@@ -291,6 +362,29 @@ export function ConfigSidebar({
           <LogoMark size={18} className="sidebar-brand-mark" />
           <span>Agent Cowork</span>
         </h1>
+        {onToggleCollapsed ? (
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            aria-label="Hide navigation"
+            title="Hide navigation"
+            onClick={onToggleCollapsed}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M15 6 9 12l6 6" />
+            </svg>
+          </button>
+        ) : null}
       </div>
 
       <div className="sidebar-actions">
@@ -422,7 +516,11 @@ export function ConfigSidebar({
         >
           <h2 className="session-section-label">Recent</h2>
           {history.length === 0 ? (
-            <p className="empty">No chats yet. Press New to start.</p>
+            <p className="empty">
+              {configs.length === 0
+                ? "No chats yet. Press New to start."
+                : "No folder-free chats yet."}
+            </p>
           ) : (
             history.map((c) => (
               <SessionRow
@@ -539,7 +637,6 @@ function SessionRow({
 }) {
   const when = config.updatedAt || config.createdAt;
   const dateLabel = formatChatDate(when);
-  const path = formatWorkspacePath(config.workspacePath);
   return (
     <div
       className={`session-item ${nested ? "nested" : ""} ${active ? "active" : ""} ${deleting ? "deleting" : ""}`}
@@ -548,6 +645,7 @@ function SessionRow({
         type="button"
         className="session-item-main"
         onClick={onSelect}
+        title={config.name}
       >
         <div className="session-item-row">
           <div className="name">{config.name}</div>
@@ -556,10 +654,6 @@ function SessionRow({
               {dateLabel}
             </time>
           ) : null}
-        </div>
-        <div className="meta">
-          {PROVIDER_LABELS[config.provider]}
-          {path ? ` · ${path}` : ""}
         </div>
       </button>
       <button

@@ -1,4 +1,4 @@
-"""Tests for one-profile-per-harness reuse + dedupe."""
+"""Tests for chat draft reuse, multi-chat upsert, and empty-draft prune."""
 
 from __future__ import annotations
 
@@ -36,22 +36,43 @@ def test_get_or_create_makes_only_one(data_dir: Path) -> None:
     assert len(claude) == 1
 
 
-def test_upsert_folds_second_profile_into_first(data_dir: Path) -> None:
+def test_upsert_allows_second_chat_for_provider(data_dir: Path) -> None:
     first = store.upsert_configuration(store.create_blank_configuration("pi"))
-    second = store.create_blank_configuration("pi", "Pi again")
-    folded = store.upsert_configuration(second)
-    assert folded["id"] == first["id"]
-    assert folded["name"] == "Pi again"
+    second = store.upsert_configuration(
+        store.create_blank_configuration("pi", "Pi again")
+    )
+    assert second["id"] != first["id"]
+    assert second["name"] == "Pi again"
     state = store.load_state()
-    assert len([c for c in state["configurations"] if c["provider"] == "pi"]) == 1
+    assert len([c for c in state["configurations"] if c["provider"] == "pi"]) == 2
 
 
-def test_dedupe_keeps_one_per_provider(data_dir: Path) -> None:
+def test_create_chat_reuses_empty_draft(data_dir: Path) -> None:
+    first = store.create_chat("claude-code")
+    again = store.create_chat("claude-code")
+    assert again["id"] == first["id"]
+    state = store.load_state()
+    claude = [c for c in state["configurations"] if c["provider"] == "claude-code"]
+    assert len(claude) == 1
+
+
+def test_create_chat_opens_new_when_latest_has_messages(data_dir: Path) -> None:
+    first = store.create_chat("claude-code")
+    sessions.append_message(
+        first["id"], role="user", content="filled", provider="claude-code"
+    )
+    second = store.create_chat("claude-code")
+    assert second["id"] != first["id"]
+    state = store.load_state()
+    claude = [c for c in state["configurations"] if c["provider"] == "claude-code"]
+    assert len(claude) == 2
+
+
+def test_dedupe_keeps_messaged_and_one_empty(data_dir: Path) -> None:
     a = store.create_blank_configuration("claude-code")
-    # Bypass upsert fold by writing state directly for legacy stacks.
-    state = store.load_state()
     b = store.create_blank_configuration("claude-code")
     c = store.create_blank_configuration("claude-code")
+    state = store.load_state()
     state["configurations"] = [a, b, c]
     store.save_state(state)
     sessions.ensure_session(a["id"])
@@ -62,9 +83,12 @@ def test_dedupe_keeps_one_per_provider(data_dir: Path) -> None:
     )
 
     result = store.dedupe_empty_configurations()
-    assert set(result["removedIds"]) == {a["id"], c["id"]}
+    # Newest empty kept; older empty dropped. Messaged chat always kept.
+    assert b["id"] not in result["removedIds"]
+    assert len(result["removedIds"]) == 1
     ids = {cfg["id"] for cfg in result["state"]["configurations"]}
-    assert ids == {b["id"]}
+    assert b["id"] in ids
+    assert len(ids) == 2
 
 
 def test_first_run_skips_existing_provider(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
