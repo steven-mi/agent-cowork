@@ -1,24 +1,20 @@
-<p align="left">
-  <img src="docs/logo.svg" alt="Agent Cowork" width="36" height="36" />
+<p align="center">
+  <img src="docs/demo.gif" alt="Agent Cowork — one desk for every harness" width="720" />
 </p>
 
-# Agent Cowork
+<p align="center">
+  <img src="docs/logo.svg" alt="Agent Cowork" width="48" height="48" />
+</p>
+
+<h1 align="center">Agent Cowork</h1>
+
+<p align="center">
+  One desk for every harness — switch for price and power without leaving the thread.
+</p>
 
 Harnesses are becoming commodities; power users want to optimize for price. **Agent Cowork** bridges that gap — use all your powerful agents, cross-compatible with each other, in a single tool for your project.
 
 A CLI (`uad` / `agent-cowork`) that serves a browser UI for **Claude Code**, **OpenAI Codex**, **Cursor**, and **Google Antigravity** on the host where you install it.
-
-## Demo
-
-One desk for every harness — switch for price and power without leaving the thread.
-
-<p align="center">
-  <a href="docs/demo.mp4">
-    <img src="docs/demo.gif" alt="Agent Cowork — one desk for every harness" width="720" />
-  </a>
-</p>
-
-<p align="center"><a href="docs/demo.mp4">Full demo (MP4)</a></p>
 
 ## Recommended setup
 
