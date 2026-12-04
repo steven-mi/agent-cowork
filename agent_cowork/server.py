@@ -13,8 +13,6 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .adapters import (
-    cursor_auth_status,
-    cursor_run_login,
     get_adapter_status,
     run_adapter,
     stream_adapter,
@@ -98,10 +96,6 @@ class AdapterRunBody(BaseModel):
     prompt: str
     configurationId: str | None = None
     dryRun: bool = False
-
-
-class CursorAuthBody(BaseModel):
-    configurationId: str | None = None
 
 
 class SessionTurnBody(BaseModel):
@@ -321,18 +315,6 @@ def create_app() -> FastAPI:
     def antigravity_run(body: AdapterRunBody) -> dict[str, Any]:
         """Back-compat alias for `/api/adapters/antigravity/run`."""
         return _run_adapter_request("antigravity", body)
-
-    @app.get("/api/adapters/cursor/auth")
-    def cursor_auth_get(configurationId: str | None = None) -> dict[str, Any]:
-        """Report whether the Cursor CLI is authenticated on this Mac."""
-        config = _config_for_adapter("cursor", configurationId)
-        return cursor_auth_status(config)
-
-    @app.post("/api/adapters/cursor/login")
-    def cursor_auth_login(body: CursorAuthBody = CursorAuthBody()) -> dict[str, Any]:
-        """Run `agent login` / `cursor-agent login` so the browser auth flow can finish."""
-        config = _config_for_adapter("cursor", body.configurationId)
-        return cursor_run_login(config)
 
     @app.delete("/api/configurations/{config_id}")
     def remove_configuration(config_id: str) -> dict[str, bool]:
