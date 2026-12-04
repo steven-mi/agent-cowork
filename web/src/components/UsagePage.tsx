@@ -13,10 +13,13 @@ import {
 import { HarnessLogo } from "./HarnessLogo";
 
 interface Props {
-  /** Focused harness from `/settings/usage/:provider`, or null on overview. */
+  /** Focused harness from `/usage/:provider`, or null on overview. */
   provider: ProviderKind | null;
   onOpenProvider: (provider: ProviderKind) => void;
+  /** Detail → overview, or overview → leave Usage. */
   onBack: () => void;
+  /** Empty-state CTA → Settings harnesses. */
+  onOpenSettings?: () => void;
   onEditHarness: (provider: ProviderKind) => void;
 }
 
@@ -136,6 +139,7 @@ export function UsagePage({
   provider,
   onOpenProvider,
   onBack,
+  onOpenSettings,
   onEditHarness,
 }: Props) {
   const [windowId, setWindowId] = useState<UsageAnalyticsWindow>("cycle");
@@ -412,7 +416,7 @@ export function UsagePage({
           </p>
         </div>
         <button type="button" className="btn ghost" onClick={onBack}>
-          Back
+          Done
         </button>
       </header>
 
@@ -443,7 +447,7 @@ export function UsagePage({
               <button
                 type="button"
                 className="btn primary"
-                onClick={onBack}
+                onClick={() => onOpenSettings?.()}
               >
                 Open Harnesses
               </button>

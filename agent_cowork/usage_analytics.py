@@ -1,4 +1,4 @@
-"""Settings → Usage analytics: day buckets + overview/detail façades.
+"""Usage analytics: day buckets + overview/detail façades.
 
 Phase A/B: stub envelope % with honest source chips, plus session-stream token
 aggregates when adapters emit usage. Official Admin clients are Phase C.

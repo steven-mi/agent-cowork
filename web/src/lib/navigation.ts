@@ -65,9 +65,11 @@ export function useSettingsReturnPath(): {
 } {
   const rememberReturnPath = useCallback((pathname: string) => {
     const route = parsePath(pathname);
-    // Never stack settings→settings as the return target.
+    // Never stack settings/usage → settings/usage as the return target.
     const target =
-      route.name === "settings" ? DEFAULT_PATH : pathFor(route);
+      route.name === "settings" || route.name === "usage"
+        ? DEFAULT_PATH
+        : pathFor(route);
     try {
       sessionStorage.setItem("uad:settingsReturn", target);
     } catch {

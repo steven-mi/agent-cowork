@@ -40,28 +40,40 @@ assert(
   "invalid provider → settings home",
 );
 
-const usage = parsePath("/settings/usage");
+const usage = parsePath("/usage");
 assert(
-  usage.name === "settings" &&
-    usage.panel === "usage" &&
-    usage.provider === null,
-  "/settings/usage",
+  usage.name === "usage" && usage.provider === null,
+  "/usage",
 );
 
-const usageDetail = parsePath("/settings/usage/cursor");
+const usageDetail = parsePath("/usage/cursor");
 assert(
-  usageDetail.name === "settings" &&
-    usageDetail.panel === "usage" &&
-    usageDetail.provider === "cursor",
-  "/settings/usage/:provider",
+  usageDetail.name === "usage" && usageDetail.provider === "cursor",
+  "/usage/:provider",
 );
 
-const usageBad = parsePath("/settings/usage/not-real");
+const usageBad = parsePath("/usage/not-real");
 assert(
-  usageBad.name === "settings" &&
-    usageBad.panel === "usage" &&
-    usageBad.provider === null,
+  usageBad.name === "usage" && usageBad.provider === null,
   "invalid usage provider → usage overview",
+);
+
+// Legacy Settings deep-links canonicalize via pathFor → /usage…
+const legacyUsage = parsePath("/settings/usage");
+assert(
+  legacyUsage.name === "usage" && legacyUsage.provider === null,
+  "/settings/usage → usage",
+);
+assert(pathFor(legacyUsage) === "/usage", "legacy usage pathFor");
+
+const legacyDetail = parsePath("/settings/usage/codex");
+assert(
+  legacyDetail.name === "usage" && legacyDetail.provider === "codex",
+  "/settings/usage/:provider → usage",
+);
+assert(
+  pathFor(legacyDetail) === "/usage/codex",
+  "legacy usage detail pathFor",
 );
 
 assert(pathFor({ name: "chat", configurationId: null }) === "/chat", "path chat");
@@ -71,8 +83,8 @@ assert(
 );
 assert(settingsPath("antigravity") === "/settings/antigravity", "settingsPath");
 assert(settingsPath() === "/settings", "settingsPath home");
-assert(usagePath() === "/settings/usage", "usagePath");
-assert(usagePath("codex") === "/settings/usage/codex", "usagePath provider");
+assert(usagePath() === "/usage", "usagePath");
+assert(usagePath("codex") === "/usage/codex", "usagePath provider");
 assert(chatPath() === "/chat", "chatPath default");
 
 console.log("routes.test.ts: ok");
