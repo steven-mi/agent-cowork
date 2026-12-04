@@ -167,8 +167,10 @@ export default function App() {
               config={selected}
               usage={usage}
               harness={harness}
+              activeWorkspacePath={state.meta.activeWorkspacePath}
               onHarnessChange={setHarness}
               onSessionUpdated={() => void refresh()}
+              onWorkspaceChange={() => void refresh()}
               focusMessageId={focusMessageId}
             />
             <BudgetPanel config={selected} onUsage={setUsage} />

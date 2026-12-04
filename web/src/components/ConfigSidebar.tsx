@@ -10,6 +10,7 @@ import {
 } from "../lib/workspace";
 import { LogoMark } from "./LogoMark";
 import { SearchModal, type SearchSelect } from "./SearchModal";
+import { WorkspaceFolderPicker } from "./WorkspaceFolderPicker";
 import type {
   AgentConfiguration,
   HarnessBudgetRow,
@@ -162,23 +163,10 @@ export function ConfigSidebar({
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(() =>
     loadCollapsedProjects(),
   );
-  const [workspaceEditing, setWorkspaceEditing] = useState(false);
-  const [workspaceDraft, setWorkspaceDraft] = useState(
-    activeWorkspacePath ?? "",
-  );
-  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
-  const [workspaceBusy, setWorkspaceBusy] = useState(false);
 
   useEffect(() => {
     void api.hostIdentity().then(setIdentity).catch(() => setIdentity(null));
   }, []);
-
-  useEffect(() => {
-    if (!workspaceEditing) {
-      setWorkspaceDraft(activeWorkspacePath ?? "");
-      setWorkspaceError(null);
-    }
-  }, [activeWorkspacePath, workspaceEditing]);
 
   useEffect(() => {
     void api
@@ -236,55 +224,11 @@ export function ConfigSidebar({
     onJumpToMessage?.(selection.configurationId, selection.messageId);
   }
 
-  async function saveWorkspace(path: string | null) {
-    setWorkspaceBusy(true);
-    setWorkspaceError(null);
-    try {
-      const next = await api.setWorkspace(path);
-      setWorkspaceDraft(next.path ?? "");
-      setWorkspaceEditing(false);
-      onWorkspaceChange?.(next.path);
-    } catch (err) {
-      setWorkspaceError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setWorkspaceBusy(false);
-    }
-  }
-
-  async function browseWorkspace() {
-    setWorkspaceBusy(true);
-    setWorkspaceError(null);
-    try {
-      const result = await api.browseWorkspace(
-        workspaceDraft || activeWorkspacePath || null,
-      );
-      if (result.cancelled || !result.path) {
-        setWorkspaceError(
-          "Folder picker unavailable — paste a path and press Enter.",
-        );
-        setWorkspaceEditing(true);
-        return;
-      }
-      setWorkspaceDraft(result.path);
-      setWorkspaceEditing(false);
-      onWorkspaceChange?.(result.path);
-    } catch (err) {
-      setWorkspaceError(err instanceof Error ? err.message : String(err));
-      setWorkspaceEditing(true);
-    } finally {
-      setWorkspaceBusy(false);
-    }
-  }
-
   const history = useMemo(() => recentFirst(configs), [configs]);
   const projectGroups = useMemo(() => groupByProject(configs), [configs]);
   const visibleBudgets = budgets.filter(
     (row) => row.provider !== "antigravity" || row.present,
   );
-  const workspaceLabel = activeWorkspacePath
-    ? workspaceFolderName(activeWorkspacePath) || activeWorkspacePath
-    : "Select project folder";
-  const workspaceDisplay = formatWorkspacePath(activeWorkspacePath);
 
   return (
     <aside className="sidebar">
@@ -415,113 +359,11 @@ export function ConfigSidebar({
           </div>
         ) : null}
 
-        <div className="sidebar-workspace">
-          <div className="sidebar-workspace-label">Project folder</div>
-          {workspaceEditing ? (
-            <div className="sidebar-workspace-edit">
-              <input
-                className="sidebar-workspace-input"
-                type="text"
-                value={workspaceDraft}
-                placeholder="/path/to/project"
-                disabled={workspaceBusy}
-                autoFocus
-                aria-label="Project folder path"
-                onChange={(e) => setWorkspaceDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void saveWorkspace(workspaceDraft.trim() || null);
-                  }
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    setWorkspaceEditing(false);
-                    setWorkspaceDraft(activeWorkspacePath ?? "");
-                    setWorkspaceError(null);
-                  }
-                }}
-              />
-              <div className="sidebar-workspace-edit-actions">
-                <button
-                  type="button"
-                  className="btn ghost sidebar-workspace-action"
-                  disabled={workspaceBusy}
-                  onClick={() => void browseWorkspace()}
-                >
-                  Browse
-                </button>
-                <button
-                  type="button"
-                  className="btn primary sidebar-workspace-action"
-                  disabled={workspaceBusy}
-                  onClick={() =>
-                    void saveWorkspace(workspaceDraft.trim() || null)
-                  }
-                >
-                  Set
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="sidebar-workspace-row">
-              <button
-                type="button"
-                className="sidebar-workspace-main"
-                title={activeWorkspacePath || "Choose a project folder"}
-                onClick={() => setWorkspaceEditing(true)}
-              >
-                <span className="sidebar-workspace-icon" aria-hidden>
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
-                  </svg>
-                </span>
-                <span className="sidebar-workspace-copy">
-                  <span className="sidebar-workspace-name">{workspaceLabel}</span>
-                  <span className="sidebar-workspace-path">
-                    {workspaceDisplay || "Used for new chats"}
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Browse for project folder"
-                title="Browse"
-                disabled={workspaceBusy}
-                onClick={() => void browseWorkspace()}
-              >
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden
-                >
-                  <path d="M9 3H5a2 2 0 0 0-2 2v4" />
-                  <path d="M15 3h4a2 2 0 0 1 2 2v4" />
-                  <path d="M9 21H5a2 2 0 0 1-2-2v-4" />
-                  <path d="M15 21h4a2 2 0 0 0 2-2v-4" />
-                </svg>
-              </button>
-            </div>
-          )}
-          {workspaceError ? (
-            <p className="sidebar-workspace-error">{workspaceError}</p>
-          ) : null}
-        </div>
+        <WorkspaceFolderPicker
+          variant="sidebar"
+          path={activeWorkspacePath}
+          onApplied={(path) => onWorkspaceChange?.(path)}
+        />
 
         <div className="sidebar-identity-row">
           <div className="sidebar-identity" title={dataDir || undefined}>

@@ -14,14 +14,19 @@ import type {
 } from "../../../shared/types";
 import { CORE_HARNESSES, PROVIDER_LABELS } from "../../../shared/types";
 import { formatWorkspacePath } from "../lib/workspace";
+import { WorkspaceFolderPicker } from "./WorkspaceFolderPicker";
 
 interface Props {
   config: AgentConfiguration | null;
   usage: UsageSnapshot | null;
   harness: ProviderKind;
   onHarnessChange: (provider: ProviderKind) => void;
+  /** Active project folder used for new sessions (fallback when chat has none). */
+  activeWorkspacePath?: string | null;
   /** Called after a harness switch so the parent can refresh config list. */
   onSessionUpdated?: () => void;
+  /** Called after workspace path changes (active + optional session). */
+  onWorkspaceChange?: () => void;
   focusMessageId?: string | null;
 }
 
@@ -30,7 +35,9 @@ export function ChatShell({
   usage,
   harness,
   onHarnessChange,
+  activeWorkspacePath = null,
   onSessionUpdated,
+  onWorkspaceChange,
   focusMessageId,
 }: Props) {
   const [session, setSession] = useState<ChatSession | null>(null);
@@ -147,6 +154,17 @@ export function ChatShell({
       e.preventDefault();
       void send();
     }
+  }
+
+  async function applyWorkspaceToSession(path: string | null) {
+    if (config) {
+      const next: AgentConfiguration = { ...config };
+      if (path) next.workspacePath = path;
+      else delete next.workspacePath;
+      await api.upsertConfiguration(next);
+    }
+    onWorkspaceChange?.();
+    onSessionUpdated?.();
   }
 
   const sessionPct = usage?.sessionPercent;
@@ -272,6 +290,17 @@ export function ChatShell({
               );
             })}
           </div>
+
+          <WorkspaceFolderPicker
+            variant="composer"
+            path={config?.workspacePath ?? activeWorkspacePath}
+            disabled={sending}
+            onApplied={(path) => {
+              void applyWorkspaceToSession(path).catch((err) => {
+                setError(err instanceof Error ? err.message : String(err));
+              });
+            }}
+          />
 
           <div className="chat-composer">
             <textarea
