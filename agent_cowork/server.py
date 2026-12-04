@@ -777,21 +777,36 @@ def create_app() -> FastAPI:
             "cacheTtlSeconds": result.get("cacheTtlSeconds"),
         }
 
-    @app.get("/api/harness-models")
-    def harness_models_catalog() -> dict[str, Any]:
+    def _configs_by_provider() -> dict[str, dict[str, Any]]:
         state = load_state()
         by_provider: dict[str, dict[str, Any]] = {}
         for cfg in state.get("configurations") or []:
             provider = str(cfg.get("provider") or "")
             if provider and provider not in by_provider:
                 by_provider[provider] = cfg
-        discovered = get_all_harness_models(by_provider, refresh=False)
+        return by_provider
+
+    def _harness_models_catalog_payload(*, refresh: bool) -> dict[str, Any]:
+        state = load_state()
+        discovered = get_all_harness_models(
+            _configs_by_provider(),
+            refresh=refresh,
+        )
         return {
             "models": discovered["models"],
             "discovery": discovered["discovery"],
             "cli": HARNESS_MODEL_CLI,
             "harnessModels": (state.get("meta") or {}).get("harnessModels") or {},
         }
+
+    @app.get("/api/harness-models")
+    def harness_models_catalog() -> dict[str, Any]:
+        return _harness_models_catalog_payload(refresh=False)
+
+    @app.post("/api/harness-models/refresh")
+    def harness_models_refresh_all() -> dict[str, Any]:
+        """Bypass the daily disk cache and re-query every harness model list."""
+        return _harness_models_catalog_payload(refresh=True)
 
     @app.get("/api/harness-models/{provider}")
     def harness_models_for_provider(provider: str) -> dict[str, Any]:

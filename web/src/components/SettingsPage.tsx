@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import {
+  HARNESS_MODELS_REFRESHED_EVENT,
   HARNESS_SETUP_INSTRUCTIONS,
   PROVIDER_LABELS,
   type AgentConfiguration,
@@ -51,6 +52,8 @@ export function SettingsPage({
   const [harnesses, setHarnesses] = useState<HarnessOverviewRow[] | null>(null);
   const [harnessBusy, setHarnessBusy] = useState<ProviderKind | null>(null);
   const [harnessNote, setHarnessNote] = useState<string | null>(null);
+  const [modelsRefreshing, setModelsRefreshing] = useState(false);
+  const [modelsNote, setModelsNote] = useState<string | null>(null);
   const [notifyOnComplete, setNotifyOnComplete] = useState(() =>
     loadNotifyOnChatComplete(),
   );
@@ -165,6 +168,33 @@ export function SettingsPage({
       setHarnessNote(err instanceof Error ? err.message : String(err));
     } finally {
       setHarnessBusy(null);
+    }
+  }
+
+  async function refreshAllModels() {
+    setModelsRefreshing(true);
+    setModelsNote(null);
+    try {
+      const catalog = await api.refreshAllHarnessModels();
+      const providers = Object.keys(catalog.models ?? {});
+      const errors = Object.entries(catalog.discovery ?? {})
+        .filter(([, meta]) => Boolean(meta?.error))
+        .map(([provider, meta]) => `${provider}: ${meta?.error}`);
+      const total = providers.reduce(
+        (sum, provider) =>
+          sum + (catalog.models?.[provider as ProviderKind]?.length ?? 0),
+        0,
+      );
+      setModelsNote(
+        errors.length
+          ? `Refreshed ${providers.length} harnesses (${total} models) with fallbacks — ${errors.join("; ")}.`
+          : `Refreshed ${providers.length} harnesses (${total} models).`,
+      );
+      window.dispatchEvent(new CustomEvent(HARNESS_MODELS_REFRESHED_EVENT));
+    } catch (err) {
+      setModelsNote(err instanceof Error ? err.message : String(err));
+    } finally {
+      setModelsRefreshing(false);
     }
   }
 
@@ -372,6 +402,28 @@ export function SettingsPage({
           {harnessNote ? (
             <p className="muted settings-dedupe-note">{harnessNote}</p>
           ) : null}
+          <div className="settings-group settings-models-refresh">
+            <div className="settings-pref-row">
+              <div className="settings-pref-copy">
+                <span>Refresh models</span>
+                <span className="muted settings-pref-hint">
+                  Re-fetch model catalogs for every harness. Bypasses the daily
+                  cache used by chat and profile pickers.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                disabled={modelsRefreshing}
+                onClick={() => void refreshAllModels()}
+              >
+                {modelsRefreshing ? "Refreshing…" : "Refresh models"}
+              </button>
+            </div>
+            {modelsNote ? (
+              <p className="muted settings-dedupe-note">{modelsNote}</p>
+            ) : null}
+          </div>
         </section>
 
         <section className="settings-section">

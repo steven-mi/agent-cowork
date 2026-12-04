@@ -101,3 +101,37 @@ def test_refresh_bypasses_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     again = mc.get_harness_models(provider, refresh=False)
     assert again["cached"] is True
     assert any(o["id"] == "model-2" for o in again["options"])
+
+
+def test_get_all_harness_models_refresh(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = {"n": 0}
+
+    def fake_discover_all(configs_by_provider=None):  # type: ignore[no-untyped-def]
+        calls["n"] += 1
+        return {
+            "models": {
+                "codex": [
+                    {"id": "default", "label": "Default"},
+                    {"id": f"all-{calls['n']}", "label": f"All {calls['n']}"},
+                ],
+            },
+            "discovery": {
+                "codex": {
+                    "source": "test",
+                    "query": "test",
+                    "live": True,
+                    "error": None,
+                },
+            },
+        }
+
+    monkeypatch.setattr(mc, "discover_all_models", fake_discover_all)
+
+    first = mc.get_all_harness_models(refresh=True)
+    assert calls["n"] == 1
+    assert first["discovery"]["codex"]["cached"] is False
+    assert any(o["id"] == "all-1" for o in first["models"]["codex"])
+
+    second = mc.get_all_harness_models(refresh=True)
+    assert calls["n"] == 2
+    assert any(o["id"] == "all-2" for o in second["models"]["codex"])

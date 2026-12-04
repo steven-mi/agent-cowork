@@ -138,7 +138,30 @@ export interface HarnessModelDiscovery {
   cacheTtlSeconds?: number;
 }
 
-/** Fired after Settings “Refresh models” so the chat picker reloads. */
+/** GET/POST catalog for every harness (`/api/harness-models`, `/refresh`). */
+export interface HarnessModelsCatalog {
+  models: Partial<Record<ProviderKind, HarnessModelOption[]>>;
+  discovery: Partial<
+    Record<
+      ProviderKind,
+      {
+        source?: string;
+        query?: string;
+        live?: boolean;
+        error?: string | null;
+        cached?: boolean;
+        fetchedAt?: string | null;
+      }
+    >
+  >;
+  cli: Record<string, { flag: string; wired: boolean }>;
+  harnessModels: Partial<Record<ProviderKind, string>>;
+}
+
+/**
+ * Fired after Settings “Refresh models” (all harnesses) so chat pickers reload.
+ * Detail may omit `provider` for a global refresh.
+ */
 export const HARNESS_MODELS_REFRESHED_EVENT = "harness-models-refreshed";
 
 /**
