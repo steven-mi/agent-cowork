@@ -77,13 +77,16 @@ export default function App() {
     [state],
   );
 
-  const defaultProvider = useMemo<ProviderKind>(() => {
+  const defaultProvider = useMemo<ProviderKind | null>(() => {
+    if (enabledProviders.length === 0) return null;
     if (enabledProviders.includes(harness)) return harness;
-    return enabledProviders[0] ?? "claude-code";
+    return enabledProviders[0] ?? null;
   }, [enabledProviders, harness]);
 
   useEffect(() => {
-    if (selected) setHarness(selected.provider);
+    if (selected && selected.enabled !== false) {
+      setHarness(selected.provider);
+    }
   }, [selected]);
 
   useEffect(() => {
@@ -163,6 +166,11 @@ export default function App() {
           setEditingId(null);
           setView("settings");
         }}
+        onNeedHarness={() => {
+          setEditingId(null);
+          setSelectedId(null);
+          setView("chat");
+        }}
         onJumpToMessage={(configurationId, messageId) => {
           setView("chat");
           setSelectedId(configurationId);
@@ -208,11 +216,15 @@ export default function App() {
             <ChatShell
               config={selected}
               usage={usage}
-              harness={harness}
+              harness={defaultProvider}
               enabledProviders={enabledProviders}
               activeWorkspacePath={state.meta.activeWorkspacePath}
               harnessModels={state.meta.harnessModels}
               onHarnessChange={setHarness}
+              onOpenSettings={() => {
+                setEditingId(null);
+                setView("settings");
+              }}
               onSessionUpdated={() => void refresh()}
               onWorkspaceChange={() => void refresh()}
               focusMessageId={focusMessageId}

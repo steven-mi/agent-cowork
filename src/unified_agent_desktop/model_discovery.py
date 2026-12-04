@@ -222,6 +222,8 @@ def _fetch_anthropic_models() -> tuple[list[dict[str, str]] | None, str, str | N
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
         return None, query, str(exc)
 
+    # Claude Code accepts documented aliases + full Claude model names.
+    # Keep non-Claude Anthropic API rows out of the picker.
     rows: list[dict[str, str]] = list(_CLAUDE_ALIASES)
     data = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(data, list):
@@ -230,7 +232,7 @@ def _fetch_anthropic_models() -> tuple[list[dict[str, str]] | None, str, str | N
         if not isinstance(item, dict):
             continue
         mid = str(item.get("id") or "").strip()
-        if not mid:
+        if not mid or not mid.startswith("claude-"):
             continue
         label = str(item.get("display_name") or item.get("displayName") or mid).strip()
         rows.append({"id": mid, "label": label or mid})
@@ -426,18 +428,59 @@ def discover_antigravity(config: dict[str, Any] | None = None) -> dict[str, Any]
     return _fallback("antigravity", query=query, error=err)
 
 
+def _parse_pi_models(text: str) -> list[dict[str, str]]:
+    """Parse ``pi --list-models`` table: provider | model | context | …"""
+    rows: list[dict[str, str]] = []
+    for raw in text.splitlines():
+        line = _strip_ansi(raw).rstrip()
+        if not line.strip():
+            continue
+        lower = line.strip().lower()
+        if lower.startswith("provider") and "model" in lower:
+            continue
+        if lower.startswith(("no models", "warning:", "error")):
+            continue
+        # Columns are space-padded; split on 2+ spaces first.
+        parts = re.split(r"\s{2,}", line.strip())
+        if len(parts) < 2:
+            tokens = line.split()
+            if len(tokens) < 2:
+                continue
+            provider, model = tokens[0], tokens[1]
+        else:
+            provider, model = parts[0].strip(), parts[1].strip()
+        if not provider or not model:
+            continue
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._:+/-]*$", model):
+            continue
+        # Pi accepts provider/id (and fuzzy bare ids); store the unambiguous form.
+        mid = f"{provider}/{model}" if "/" not in model else model
+        label = f"{provider} · {model}" if mid != model else model
+        rows.append({"id": mid, "label": label})
+    return _with_default(rows)
+
+
 def discover_pi(config: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Pi switches models interactively (`/model`); fall back to static catalog."""
+    """List via ``pi --list-models`` (docs); fall back to static catalog."""
     binary = _resolve_binary(config, "pi")
-    query = "pi (interactive /model)"
+    query = "pi --list-models"
     if not binary:
         return _fallback("pi", query=query, error="pi not on PATH")
-    # Pi has no stable machine-readable models list yet — keep catalog + note CLI.
-    result = _fallback("pi", query=query, error=None)
-    result["source"] = "pi_static"
-    result["live"] = False
-    result["query"] = f"{Path(binary).name} /model"
-    return result
+
+    code, stdout, stderr = _run_cli([binary, "--list-models"])
+    query = f"{Path(binary).name} --list-models"
+    options = _parse_pi_models(stdout)
+    if options and len(options) > 1:
+        return {
+            "provider": "pi",
+            "options": options,
+            "source": "pi_list_models",
+            "query": query,
+            "error": None,
+            "live": True,
+        }
+    err = (stderr or stdout or f"exit {code}").strip()[:300] or "empty model list"
+    return _fallback("pi", query=query, error=err)
 
 
 _DISCOVERERS = {

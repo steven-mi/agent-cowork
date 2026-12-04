@@ -1,0 +1,13 @@
+Harness brand marks — third-party trademarks.
+Used only to identify the named coding agents in Agent Cowork UI.
+All trademarks belong to their respective owners. Artwork copied
+unchanged from official public brand / press resources:
+
+- Claude Spark: Anthropic press kit (https://www.anthropic.com/press-kit)
+- OpenAI Blossom: https://cdn.openai.com/brand/openai-logos.zip (https://openai.com/brand/)
+- Cursor mark: https://cursor.com/favicon.svg (https://cursor.com/brand)
+- Antigravity icon: https://antigravity.google/press/
+- Pi logo: https://pi.dev/logo.svg (https://pi.dev/press-kit)
+
+Do not imply sponsorship or endorsement. Display proportionally;
+do not crop, recolor (except monochrome variants provided), or alter artwork.

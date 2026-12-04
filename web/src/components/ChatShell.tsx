@@ -24,14 +24,16 @@ import { WorkspaceFolderPicker } from "./WorkspaceFolderPicker";
 interface Props {
   config: AgentConfiguration | null;
   usage: UsageSnapshot | null;
-  harness: ProviderKind;
+  /** Active harness for new chats; null when none are Active. */
+  harness: ProviderKind | null;
   onHarnessChange: (provider: ProviderKind) => void;
-  /** Configured/enabled harnesses — only these appear in the selector. */
+  /** Active harnesses only — chips never list Deactivated / Not Configured. */
   enabledProviders: ProviderKind[];
   /** Active project folder used for new sessions (fallback when chat has none). */
   activeWorkspacePath?: string | null;
   /** Last-picked model per harness (from app meta). */
   harnessModels?: Partial<Record<ProviderKind, string>>;
+  onOpenSettings?: () => void;
   /** Called after a harness switch so the parent can refresh config list. */
   onSessionUpdated?: () => void;
   /** Called after workspace path changes (active + optional session). */
@@ -47,6 +49,7 @@ export function ChatShell({
   enabledProviders,
   activeWorkspacePath = null,
   harnessModels = {},
+  onOpenSettings,
   onSessionUpdated,
   onWorkspaceChange,
   focusMessageId,
@@ -60,8 +63,10 @@ export function ChatShell({
   const transcriptRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
+  const noActiveHarness = enabledProviders.length === 0;
+
   useEffect(() => {
-    if (!config) {
+    if (!config || noActiveHarness) {
       setSession(null);
       setError(null);
       return;
@@ -84,7 +89,7 @@ export function ChatShell({
     return () => {
       cancelled = true;
     };
-  }, [config?.id]);
+  }, [config?.id, noActiveHarness]);
 
   useEffect(() => {
     if (!focusMessageId) return;
@@ -100,20 +105,17 @@ export function ChatShell({
     root.scrollTop = root.scrollHeight;
   }, [session?.messages.length, focusMessageId]);
 
-  const activeProvider = (config?.provider ?? harness) as ProviderKind;
-  // Only configured/enabled harnesses; keep the active one visible if orphaned.
-  const harnesses: ProviderKind[] = (() => {
-    const list = [...enabledProviders];
-    if (
-      activeProvider &&
-      !list.includes(activeProvider)
-    ) {
-      list.push(activeProvider);
-    }
-    return list;
+  // Chips: Active harnesses only — never invent Claude when none are Active.
+  const harnesses: ProviderKind[] = [...enabledProviders];
+  const activeProvider: ProviderKind | null = (() => {
+    if (harnesses.length === 0) return null;
+    if (config && harnesses.includes(config.provider)) return config.provider;
+    if (harness && harnesses.includes(harness)) return harness;
+    return harnesses[0] ?? null;
   })();
   const activeModel = normalizeHarnessModelId(
-    config?.model ?? harnessModels[activeProvider],
+    config?.model ??
+      (activeProvider ? harnessModels[activeProvider] : undefined),
   );
 
   async function selectHarness(provider: ProviderKind) {
@@ -121,7 +123,7 @@ export function ChatShell({
       onHarnessChange(provider);
       return;
     }
-    if (provider === activeProvider || switching) return;
+    if (!activeProvider || provider === activeProvider || switching) return;
     setSwitching(true);
     setError(null);
     try {
@@ -141,7 +143,7 @@ export function ChatShell({
   }
 
   async function selectModel(modelId: string) {
-    if (modelSaving) return;
+    if (!activeProvider || modelSaving) return;
     setModelSaving(true);
     setError(null);
     try {
@@ -159,7 +161,7 @@ export function ChatShell({
   }
 
   async function send() {
-    if (!config || sending) return;
+    if (!config || !activeProvider || sending) return;
     const content = draft.trim();
     if (!content) return;
     setSending(true);
@@ -213,13 +215,34 @@ export function ChatShell({
     config != null && (sessionPct != null || sessionSpent != null);
   const messages: ChatMessage[] = session?.messages ?? [];
 
+  if (noActiveHarness) {
+    return (
+      <main className="chat-shell">
+        <div className="chat-empty-harness" role="status">
+          <h2>Configure a harness</h2>
+          <p className="support">
+            No Active coding agents yet. Add and enable a harness in Settings
+            before starting a chat — Agent Cowork will not invent one for you.
+          </p>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => onOpenSettings?.()}
+          >
+            Open Settings
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="chat-shell">
       <div className="chat-top">
         <div>
           <h2>{session?.title || (config ? config.name : "New chat")}</h2>
           <p className="support">
-            {config
+            {config && activeProvider
               ? `${PROVIDER_LABELS[activeProvider]} · messages on disk via local CLI`
               : "Press New in the sidebar, or pick a harness below."}
           </p>
@@ -335,12 +358,14 @@ export function ChatShell({
                 );
               })}
             </div>
-            <ModelPicker
-              provider={activeProvider}
-              model={activeModel}
-              disabled={switching || modelSaving}
-              onChange={(id) => void selectModel(id)}
-            />
+            {activeProvider ? (
+              <ModelPicker
+                provider={activeProvider}
+                model={activeModel}
+                disabled={switching || modelSaving}
+                onChange={(id) => void selectModel(id)}
+              />
+            ) : null}
           </div>
 
           <WorkspaceFolderPicker

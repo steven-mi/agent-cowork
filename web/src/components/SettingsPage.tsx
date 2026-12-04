@@ -85,16 +85,16 @@ export function SettingsPage({
     setHarnessBusy(row.provider);
     setHarnessNote(null);
     try {
-      if (row.status === "not_configured") {
-        const config = await api.createConfiguration(row.provider);
+      // Click opens setup/edit only — never auto-activates.
+      // New profiles start Deactivated; Active requires explicit Enable.
+      if (row.status === "not_configured" || !row.configId) {
+        const config = await api.createConfiguration(row.provider, undefined, {
+          enabled: false,
+        });
         onStateRefresh();
         onEditConfig(config.id);
-      } else if (row.configId) {
-        onEditConfig(row.configId);
       } else {
-        const config = await api.createConfiguration(row.provider);
-        onStateRefresh();
-        onEditConfig(config.id);
+        onEditConfig(row.configId);
       }
       refreshOverview();
     } catch (err) {
@@ -156,7 +156,8 @@ export function SettingsPage({
               onDeleted(id);
               refreshOverview();
             }}
-            onClose={onCloseEditor}
+            // Close / successful Save leave Settings (Back stays on the list).
+            onClose={onClose}
           />
         </div>
       </main>

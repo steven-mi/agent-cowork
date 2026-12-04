@@ -57,10 +57,18 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(config),
     }),
-  createConfiguration: (provider: ProviderKind, name?: string) =>
+  createConfiguration: (
+    provider: ProviderKind,
+    name?: string,
+    opts?: { enabled?: boolean },
+  ) =>
     request<AgentConfiguration>("/api/configurations/new", {
       method: "POST",
-      body: JSON.stringify({ provider, name }),
+      body: JSON.stringify({
+        provider,
+        name,
+        ...(opts?.enabled === undefined ? {} : { enabled: opts.enabled }),
+      }),
     }),
   deleteConfiguration: (id: string) =>
     request<{ ok: boolean }>(`/api/configurations/${encodeURIComponent(id)}`, {
