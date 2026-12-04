@@ -140,12 +140,19 @@ code {
 }
 
 .brand-mark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   font-size: 34px;
   font-weight: 600;
   letter-spacing: -0.045em;
   line-height: 1.05;
   color: var(--ink);
   margin: 0 0 10px;
+}
+
+.brand-mark-icon {
+  flex: none;
 }
 
 .first-run-inner .lede {
@@ -293,11 +300,18 @@ code {
 }
 
 .sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.035em;
   line-height: 1.15;
   margin: 0;
+}
+
+.sidebar-brand-mark {
+  flex: none;
 }
 
 .sidebar-note {

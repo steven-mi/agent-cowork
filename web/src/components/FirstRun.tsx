@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { VendorDetectionHit } from "../../../shared/types";
+import { LogoMark } from "./LogoMark";
 
 interface Props {
   onDone: () => void;
@@ -53,7 +54,10 @@ export function FirstRun({ onDone }: Props) {
     return (
       <div className="first-run">
         <div className="first-run-inner">
-          <h1 className="brand-mark">Agent Cowork</h1>
+          <h1 className="brand-mark">
+            <LogoMark size={32} className="brand-mark-icon" />
+            <span>Agent Cowork</span>
+          </h1>
           <p className="lede">
             Looking for Claude Code, Codex, Cursor, and Antigravity on this
             machine…
@@ -66,7 +70,10 @@ export function FirstRun({ onDone }: Props) {
   return (
     <div className="first-run">
       <div className="first-run-inner">
-        <h1 className="brand-mark">Agent Cowork</h1>
+        <h1 className="brand-mark">
+          <LogoMark size={32} className="brand-mark-icon" />
+          <span>Agent Cowork</span>
+        </h1>
         <p className="lede">
           One calm place for your coding agents. Reuse configs already on this
           machine, or start fresh with app-local profiles. Nothing syncs in the

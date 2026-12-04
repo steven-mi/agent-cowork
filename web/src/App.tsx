@@ -4,6 +4,7 @@ import { ChatShell } from "./components/ChatShell";
 import { ConfigEditor } from "./components/ConfigEditor";
 import { ConfigSidebar } from "./components/ConfigSidebar";
 import { FirstRun } from "./components/FirstRun";
+import { LogoMark } from "./components/LogoMark";
 import { SettingsPage } from "./components/SettingsPage";
 import { api } from "./lib/api";
 import type {
@@ -70,7 +71,10 @@ export default function App() {
     return (
       <div className="first-run">
         <div className="first-run-inner">
-          <h1 className="brand-mark">Agent Cowork</h1>
+          <h1 className="brand-mark">
+            <LogoMark size={32} className="brand-mark-icon" />
+            <span>Agent Cowork</span>
+          </h1>
           <p className="lede">Can’t reach the local CLI API.</p>
           <p className="muted">{error}</p>
           <p className="muted">Start with `uad serve`, then reload.</p>
@@ -83,7 +87,10 @@ export default function App() {
     return (
       <div className="first-run">
         <div className="first-run-inner">
-          <h1 className="brand-mark">Agent Cowork</h1>
+          <h1 className="brand-mark">
+            <LogoMark size={32} className="brand-mark-icon" />
+            <span>Agent Cowork</span>
+          </h1>
           <p className="lede">Starting…</p>
         </div>
       </div>

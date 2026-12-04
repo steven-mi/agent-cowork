@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="docs/logo.svg" alt="Agent Cowork" width="36" height="36" />
+</p>
+
 # Agent Cowork
 
 Harnesses are becoming commodities; power users want to optimize for price. **Agent Cowork** bridges that gap — use all your powerful agents, cross-compatible with each other, in a single tool for your project.
