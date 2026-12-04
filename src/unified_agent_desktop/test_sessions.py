@@ -58,6 +58,8 @@ def test_harness_switch_keeps_history(data_dir: Path) -> None:
 
 def test_search_messages(data_dir: Path) -> None:
     cfg = _make_config()
+    cfg["workspacePath"] = "/tmp/zebra-project"
+    cfg = store.upsert_configuration(cfg)
     sessions.append_message(
         cfg["id"],
         role="user",
@@ -69,6 +71,7 @@ def test_search_messages(data_dir: Path) -> None:
     assert len(result["hits"]) == 1
     assert result["hits"][0]["configurationId"] == cfg["id"]
     assert "zebra" in result["hits"][0]["snippet"].lower()
+    assert result["hits"][0]["workspacePath"] == "/tmp/zebra-project"
 
 
 def test_delete_configuration_removes_session(data_dir: Path) -> None:

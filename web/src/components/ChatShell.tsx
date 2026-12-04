@@ -13,6 +13,7 @@ import type {
   UsageSnapshot,
 } from "../../../shared/types";
 import { CORE_HARNESSES, PROVIDER_LABELS } from "../../../shared/types";
+import { formatWorkspacePath } from "../lib/workspace";
 
 interface Props {
   config: AgentConfiguration | null;
@@ -165,6 +166,11 @@ export function ChatShell({
               ? `${PROVIDER_LABELS[activeProvider]} · messages on disk via local CLI`
               : "Press New in the sidebar, or pick a harness below."}
           </p>
+          {config?.workspacePath ? (
+            <p className="workspace-path" title={config.workspacePath}>
+              {formatWorkspacePath(config.workspacePath)}
+            </p>
+          ) : null}
         </div>
         <div className="session-budget" aria-label="Session budget">
           <div className="label">This session</div>

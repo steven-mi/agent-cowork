@@ -1,8 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import {
+  loadRecentlyOpened,
+  rememberOpened,
+} from "../lib/recentOpened";
+import {
+  formatWorkspacePath,
+  workspaceFolderName,
+} from "../lib/workspace";
+import { SearchModal, type SearchSelect } from "./SearchModal";
 import type {
   AgentConfiguration,
-  ChatSearchHit,
   HarnessBudgetRow,
   HostIdentity,
   ProviderKind,
@@ -22,6 +30,16 @@ interface Props {
   onOpenSettings: () => void;
   onJumpToMessage?: (configurationId: string, messageId: string) => void;
 }
+
+interface ProjectGroup {
+  path: string;
+  label: string;
+  displayPath: string;
+  configs: AgentConfiguration[];
+  latestAt: number;
+}
+
+const PROJECTS_COLLAPSE_KEY = "uad.collapsedProjects";
 
 function recentFirst(configs: AgentConfiguration[]): AgentConfiguration[] {
   return [...configs].sort((a, b) => {
@@ -79,6 +97,44 @@ function formatChatDate(iso: string | undefined): string {
   });
 }
 
+function loadCollapsedProjects(): Set<string> {
+  try {
+    const raw = localStorage.getItem(PROJECTS_COLLAPSE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((p): p is string => typeof p === "string"));
+  } catch {
+    return new Set();
+  }
+}
+
+function groupByProject(configs: AgentConfiguration[]): ProjectGroup[] {
+  const map = new Map<string, AgentConfiguration[]>();
+  for (const c of configs) {
+    const path = (c.workspacePath || "").trim();
+    if (!path) continue;
+    const list = map.get(path) ?? [];
+    list.push(c);
+    map.set(path, list);
+  }
+  const groups: ProjectGroup[] = [];
+  for (const [path, items] of map) {
+    const sorted = recentFirst(items);
+    const latestAt =
+      Date.parse(sorted[0]?.updatedAt || sorted[0]?.createdAt || "") || 0;
+    groups.push({
+      path,
+      label: workspaceFolderName(path) || path,
+      displayPath: formatWorkspacePath(path),
+      configs: sorted,
+      latestAt,
+    });
+  }
+  groups.sort((a, b) => b.latestAt - a.latestAt);
+  return groups;
+}
+
 export function ConfigSidebar({
   configs,
   selectedId,
@@ -93,9 +149,13 @@ export function ConfigSidebar({
 }: Props) {
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
   const [budgets, setBudgets] = useState<HarnessBudgetRow[]>([]);
-  const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<ChatSearchHit[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [recentlyOpenedIds, setRecentlyOpenedIds] = useState<string[]>(() =>
+    loadRecentlyOpened(),
+  );
+  const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(() =>
+    loadCollapsedProjects(),
+  );
 
   useEffect(() => {
     void api.hostIdentity().then(setIdentity).catch(() => setIdentity(null));
@@ -109,34 +169,59 @@ export function ConfigSidebar({
   }, [configs]);
 
   useEffect(() => {
-    const q = query.trim();
-    if (!q) {
-      setHits([]);
-      setSearching(false);
-      return;
+    function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
     }
-    setSearching(true);
-    const handle = window.setTimeout(() => {
-      void api
-        .searchSessions(q)
-        .then((result) => setHits(result.hits))
-        .catch(() => setHits([]))
-        .finally(() => setSearching(false));
-    }, 180);
-    return () => window.clearTimeout(handle);
-  }, [query]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   async function createNew() {
     const config = await api.createConfiguration(defaultProvider);
     onCreated(config);
-    onSelect(config.id);
+    selectChat(config.id);
   }
 
-  const history = recentFirst(configs);
+  function selectChat(id: string) {
+    setRecentlyOpenedIds(rememberOpened(id));
+    onSelect(id);
+  }
+
+  function toggleProject(path: string) {
+    setCollapsedProjects((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      try {
+        localStorage.setItem(
+          PROJECTS_COLLAPSE_KEY,
+          JSON.stringify([...next]),
+        );
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }
+
+  function handleSearchSelect(selection: SearchSelect) {
+    if (selection.kind === "chat") {
+      selectChat(selection.configurationId);
+      return;
+    }
+    setRecentlyOpenedIds(rememberOpened(selection.configurationId));
+    onSelect(selection.configurationId);
+    onJumpToMessage?.(selection.configurationId, selection.messageId);
+  }
+
+  const history = useMemo(() => recentFirst(configs), [configs]);
+  const projectGroups = useMemo(() => groupByProject(configs), [configs]);
   const visibleBudgets = budgets.filter(
     (row) => row.provider !== "antigravity" || row.present,
   );
-  const showSearch = query.trim().length > 0;
 
   return (
     <aside className="sidebar">
@@ -151,76 +236,95 @@ export function ConfigSidebar({
       </div>
 
       <div className="sidebar-search">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search past messages…"
-          aria-label="Search past messages"
-        />
+        <button
+          type="button"
+          className="sidebar-search-trigger"
+          onClick={() => setSearchOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={searchOpen}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <span>Search…</span>
+          <kbd>{typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "⌘K" : "Ctrl+K"}</kbd>
+        </button>
       </div>
 
-      {showSearch ? (
-        <div className="search-results" role="listbox" aria-label="Search results">
-          {searching ? (
-            <p className="empty">Searching…</p>
-          ) : hits.length === 0 ? (
-            <p className="empty">No matches.</p>
-          ) : (
-            hits.map((hit) => (
-              <button
-                key={`${hit.sessionId}-${hit.messageId}`}
-                type="button"
-                className="search-hit"
-                role="option"
-                onClick={() => {
-                  onSelect(hit.configurationId);
-                  onJumpToMessage?.(hit.configurationId, hit.messageId);
-                }}
-              >
-                <div className="name">{hit.sessionTitle}</div>
-                <div className="snippet">{hit.snippet}</div>
-                <div className="meta">
-                  {hit.role ?? "message"}
-                  {hit.provider
-                    ? ` · ${PROVIDER_LABELS[hit.provider as ProviderKind] ?? hit.provider}`
-                    : ""}
-                </div>
-              </button>
-            ))
-          )}
-        </div>
-      ) : (
-        <div className="session-list">
-          <h2 className="session-section-label">Recent</h2>
-          {history.length === 0 ? (
-            <p className="empty">No chats yet. Press New to start.</p>
-          ) : (
-            history.map((c) => {
-              const when = c.updatedAt || c.createdAt;
-              const dateLabel = formatChatDate(when);
+      <div className="session-list">
+        <h2 className="session-section-label">Recent</h2>
+        {history.length === 0 ? (
+          <p className="empty">No chats yet. Press New to start.</p>
+        ) : (
+          history.map((c) => (
+            <SessionRow
+              key={`recent-${c.id}`}
+              config={c}
+              active={selectedId === c.id && !settingsOpen}
+              onSelect={() => selectChat(c.id)}
+              onEdit={() => onEdit(c.id)}
+            />
+          ))
+        )}
+
+        {projectGroups.length > 0 ? (
+          <div className="project-sections">
+            <h2 className="session-section-label project-sections-heading">
+              Projects
+            </h2>
+            {projectGroups.map((group) => {
+              const collapsed = collapsedProjects.has(group.path);
               return (
-                <button
-                  key={c.id}
-                  className={`session-item ${selectedId === c.id && !settingsOpen ? "active" : ""}`}
-                  onClick={() => onSelect(c.id)}
-                  onDoubleClick={() => onEdit(c.id)}
-                >
-                  <div className="session-item-row">
-                    <div className="name">{c.name}</div>
-                    {dateLabel ? (
-                      <time className="date" dateTime={when}>
-                        {dateLabel}
-                      </time>
-                    ) : null}
-                  </div>
-                  <div className="meta">{PROVIDER_LABELS[c.provider]}</div>
-                </button>
+                <div key={group.path} className="project-section">
+                  <button
+                    type="button"
+                    className="project-section-toggle"
+                    aria-expanded={!collapsed}
+                    title={group.path}
+                    onClick={() => toggleProject(group.path)}
+                  >
+                    <span className={`project-caret ${collapsed ? "" : "open"}`} aria-hidden>
+                      ▸
+                    </span>
+                    <span className="project-section-copy">
+                      <span className="project-section-name">{group.label}</span>
+                      <span className="project-section-path">
+                        {group.displayPath}
+                      </span>
+                    </span>
+                    <span className="project-section-count">
+                      {group.configs.length}
+                    </span>
+                  </button>
+                  {!collapsed
+                    ? group.configs.map((c) => (
+                        <SessionRow
+                          key={`project-${group.path}-${c.id}`}
+                          config={c}
+                          active={selectedId === c.id && !settingsOpen}
+                          onSelect={() => selectChat(c.id)}
+                          onEdit={() => onEdit(c.id)}
+                          nested
+                        />
+                      ))
+                    : null}
+                </div>
               );
-            })
-          )}
-        </div>
-      )}
+            })}
+          </div>
+        ) : null}
+      </div>
 
       <div className="sidebar-foot">
         {visibleBudgets.length > 0 ? (
@@ -287,6 +391,52 @@ export function ConfigSidebar({
           </button>
         </div>
       </div>
+
+      <SearchModal
+        open={searchOpen}
+        configs={configs}
+        recentlyOpenedIds={recentlyOpenedIds}
+        onClose={() => setSearchOpen(false)}
+        onSelect={handleSearchSelect}
+      />
     </aside>
+  );
+}
+
+function SessionRow({
+  config,
+  active,
+  onSelect,
+  onEdit,
+  nested = false,
+}: {
+  config: AgentConfiguration;
+  active: boolean;
+  onSelect: () => void;
+  onEdit: () => void;
+  nested?: boolean;
+}) {
+  const when = config.updatedAt || config.createdAt;
+  const dateLabel = formatChatDate(when);
+  const path = formatWorkspacePath(config.workspacePath);
+  return (
+    <button
+      className={`session-item ${nested ? "nested" : ""} ${active ? "active" : ""}`}
+      onClick={onSelect}
+      onDoubleClick={onEdit}
+    >
+      <div className="session-item-row">
+        <div className="name">{config.name}</div>
+        {dateLabel ? (
+          <time className="date" dateTime={when}>
+            {dateLabel}
+          </time>
+        ) : null}
+      </div>
+      <div className="meta">
+        {PROVIDER_LABELS[config.provider]}
+        {path ? ` · ${path}` : ""}
+      </div>
+    </button>
   );
 }

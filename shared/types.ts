@@ -184,6 +184,7 @@ export interface ChatSearchHit {
   messageId: string;
   role?: ChatRole | string;
   provider?: ProviderKind | string | null;
+  workspacePath?: string | null;
   snippet: string;
   createdAt?: string;
 }
