@@ -44,3 +44,5 @@ jobs:
         run: npm run lint:unused
       - name: Routes smoke test
         run: npm run test:routes
+      - name: Hidden projects smoke test
+        run: npm run test:hidden-projects

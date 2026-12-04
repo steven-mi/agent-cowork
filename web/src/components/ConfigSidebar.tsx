@@ -6,6 +6,14 @@ import {
   rememberOpened,
 } from "../lib/recentOpened";
 import {
+  HIDDEN_PROJECTS_EVENT,
+  hideProject,
+  isProjectHidden,
+  loadHiddenProjects,
+  unhideProject,
+  unhideProjectIfNeeded,
+} from "../lib/hiddenProjects";
+import {
   formatWorkspacePath,
   workspaceFolderName,
 } from "../lib/workspace";
@@ -54,7 +62,6 @@ interface ProjectGroup {
 }
 
 const PROJECTS_COLLAPSE_KEY = "uad.collapsedProjects";
-const PROJECTS_HIDDEN_KEY = "uad.hideProjects";
 
 function recentFirst(configs: AgentConfiguration[]): AgentConfiguration[] {
   return [...configs].sort((a, b) => {
@@ -124,14 +131,6 @@ function loadCollapsedProjects(): Set<string> {
   }
 }
 
-function loadProjectsHidden(): boolean {
-  try {
-    return localStorage.getItem(PROJECTS_HIDDEN_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
 function groupByProject(configs: AgentConfiguration[]): ProjectGroup[] {
   const map = new Map<string, AgentConfiguration[]>();
   for (const c of configs) {
@@ -185,7 +184,10 @@ export function ConfigSidebar({
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(() =>
     loadCollapsedProjects(),
   );
-  const [projectsHidden, setProjectsHidden] = useState(() => loadProjectsHidden());
+  const [hiddenPaths, setHiddenPaths] = useState<string[]>(() =>
+    loadHiddenProjects(),
+  );
+  const [showHidden, setShowHidden] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -199,13 +201,36 @@ export function ConfigSidebar({
       .catch(() => setBudgets([]));
   }, [configs]);
 
+  // Keep in sync when another surface (composer folder pick) mutates storage.
+  useEffect(() => {
+    function syncHidden() {
+      setHiddenPaths(loadHiddenProjects());
+    }
+    window.addEventListener(HIDDEN_PROJECTS_EVENT, syncHidden);
+    return () => window.removeEventListener(HIDDEN_PROJECTS_EVENT, syncHidden);
+  }, []);
+
   const selectChat = useCallback(
     (id: string) => {
+      const config = configs.find((c) => c.id === id);
+      const path = (config?.workspacePath || "").trim();
+      if (path) {
+        unhideProjectIfNeeded(path);
+      }
       setRecentlyOpenedIds(rememberOpened(id));
       onSelect(id);
     },
-    [onSelect],
+    [configs, onSelect],
   );
+
+  // Opening a chat (URL, search jump, etc.) auto-unhides its project folder.
+  useEffect(() => {
+    if (!selectedId) return;
+    const config = configs.find((c) => c.id === selectedId);
+    const path = (config?.workspacePath || "").trim();
+    if (!path || !isProjectHidden(path, hiddenPaths)) return;
+    unhideProjectIfNeeded(path);
+  }, [selectedId, configs, hiddenPaths]);
 
   const createNew = useCallback(async () => {
     if (!defaultProvider) {
@@ -268,16 +293,12 @@ export function ConfigSidebar({
     });
   }
 
-  function toggleProjectsHidden() {
-    setProjectsHidden((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(PROJECTS_HIDDEN_KEY, next ? "1" : "0");
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
+  function hideProjectGroup(path: string) {
+    hideProject(path);
+  }
+
+  function unhideProjectGroup(path: string) {
+    unhideProject(path);
   }
 
   function handleSearchSelect(selection: SearchSelect) {
@@ -285,8 +306,7 @@ export function ConfigSidebar({
       selectChat(selection.configurationId);
       return;
     }
-    setRecentlyOpenedIds(rememberOpened(selection.configurationId));
-    onSelect(selection.configurationId);
+    selectChat(selection.configurationId);
     onJumpToMessage?.(selection.configurationId, selection.messageId);
   }
 
@@ -299,6 +319,23 @@ export function ConfigSidebar({
     [configs],
   );
   const projectGroups = useMemo(() => groupByProject(configs), [configs]);
+  const hiddenSet = useMemo(() => new Set(hiddenPaths), [hiddenPaths]);
+  const visibleProjectGroups = useMemo(
+    () => projectGroups.filter((g) => !hiddenSet.has(g.path)),
+    [projectGroups, hiddenSet],
+  );
+  const hiddenProjectGroups = useMemo(
+    () => projectGroups.filter((g) => hiddenSet.has(g.path)),
+    [projectGroups, hiddenSet],
+  );
+  // Drop stale hidden paths that no longer have chats (keep storage tidy).
+  const hiddenCount = hiddenProjectGroups.length;
+  const showProjectsSection =
+    visibleProjectGroups.length > 0 || hiddenCount > 0;
+
+  useEffect(() => {
+    if (hiddenCount === 0 && showHidden) setShowHidden(false);
+  }, [hiddenCount, showHidden]);
   // API already returns only configured/enabled harnesses.
   const visibleBudgets = budgets.filter((row) => row.present);
 
@@ -506,31 +543,42 @@ export function ConfigSidebar({
       </div>
 
       <div className="session-list">
-        {projectGroups.length > 0 ? (
+        {showProjectsSection ? (
           <div className="project-sections project-sections-first">
             <div className="session-section-heading">
               <h2 className="session-section-label">Projects</h2>
-              <button
-                type="button"
-                className="session-section-toggle"
-                aria-pressed={projectsHidden}
-                aria-controls="sidebar-projects"
-                title={
-                  projectsHidden
-                    ? "Show projects"
-                    : "Hide projects — jump to Recent"
-                }
-                onClick={toggleProjectsHidden}
-              >
-                {projectsHidden ? "Show" : "Hide"}
-              </button>
+              {hiddenCount > 0 ? (
+                <button
+                  type="button"
+                  className="session-section-toggle"
+                  aria-pressed={showHidden}
+                  aria-controls="sidebar-projects-hidden"
+                  title={
+                    showHidden
+                      ? "Hide the hidden-projects list"
+                      : `Show ${hiddenCount} hidden project${hiddenCount === 1 ? "" : "s"}`
+                  }
+                  onClick={() => setShowHidden((v) => !v)}
+                >
+                  {showHidden
+                    ? "Done"
+                    : hiddenCount === 1
+                      ? "1 hidden"
+                      : `${hiddenCount} hidden`}
+                </button>
+              ) : null}
             </div>
-            {!projectsHidden ? (
-              <div id="sidebar-projects">
-                {projectGroups.map((group) => {
-                  const collapsed = collapsedProjects.has(group.path);
-                  return (
-                    <div key={group.path} className="project-section">
+            <div id="sidebar-projects">
+              {visibleProjectGroups.length === 0 && !showHidden ? (
+                <p className="empty project-empty-hidden">
+                  All projects are hidden.
+                </p>
+              ) : null}
+              {visibleProjectGroups.map((group) => {
+                const collapsed = collapsedProjects.has(group.path);
+                return (
+                  <div key={group.path} className="project-section">
+                    <div className="project-section-header">
                       <button
                         type="button"
                         className="project-section-toggle"
@@ -556,34 +604,88 @@ export function ConfigSidebar({
                           {group.configs.length}
                         </span>
                       </button>
-                      {!collapsed
-                        ? group.configs.map((c) => (
-                            <SessionRow
-                              key={`project-${group.path}-${c.id}`}
-                              config={c}
-                              active={
-                                selectedId === c.id &&
-                                !settingsOpen &&
-                                !usageOpen
-                              }
-                              working={workingChatId === c.id}
-                              deleting={deletingId === c.id}
-                              onSelect={() => selectChat(c.id)}
-                              onDelete={() => void deleteChat(c.id, c.name)}
-                              nested
-                            />
-                          ))
-                        : null}
+                      <button
+                        type="button"
+                        className="project-section-hide"
+                        aria-label={`Hide project ${group.label}`}
+                        title="Hide project"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          hideProjectGroup(group.path);
+                        }}
+                      >
+                        Hide
+                      </button>
                     </div>
-                  );
-                })}
+                    {!collapsed
+                      ? group.configs.map((c) => (
+                          <SessionRow
+                            key={`project-${group.path}-${c.id}`}
+                            config={c}
+                            active={
+                              selectedId === c.id &&
+                              !settingsOpen &&
+                              !usageOpen
+                            }
+                            working={workingChatId === c.id}
+                            deleting={deletingId === c.id}
+                            onSelect={() => selectChat(c.id)}
+                            onDelete={() => void deleteChat(c.id, c.name)}
+                            nested
+                          />
+                        ))
+                      : null}
+                  </div>
+                );
+              })}
+            </div>
+            {showHidden && hiddenCount > 0 ? (
+              <div
+                id="sidebar-projects-hidden"
+                className="project-hidden-list"
+              >
+                <h3 className="project-hidden-label">Hidden</h3>
+                {hiddenProjectGroups.map((group) => (
+                  <div
+                    key={`hidden-${group.path}`}
+                    className="project-section project-section-hidden"
+                  >
+                    <div className="project-section-header">
+                      <div
+                        className="project-section-toggle static"
+                        title={group.path}
+                      >
+                        <span className="project-section-copy">
+                          <span className="project-section-name">
+                            {group.label}
+                          </span>
+                          <span className="project-section-path">
+                            {group.displayPath}
+                          </span>
+                        </span>
+                        <span className="project-section-count">
+                          {group.configs.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="project-section-unhide"
+                        aria-label={`Show project ${group.label}`}
+                        title="Show project"
+                        onClick={() => unhideProjectGroup(group.path)}
+                      >
+                        Show
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : null}
           </div>
         ) : null}
 
         <div
-          className={`recent-section${projectGroups.length > 0 ? " recent-section-after-projects" : ""}`}
+          className={`recent-section${showProjectsSection ? " recent-section-after-projects" : ""}`}
         >
           <h2 className="session-section-label">Recent</h2>
           {history.length === 0 ? (
