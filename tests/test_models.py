@@ -149,3 +149,69 @@ def test_set_harness_model_api_does_not_append_session_messages(
     assert len(after["messages"]) == before_count
     assert not any(m.get("kind") == "model_switch" for m in after["messages"])
     assert store.remembered_harness_model("claude-code") == "haiku"
+
+
+def test_refresh_all_harness_models_api(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Settings global Refresh models hits every harness once."""
+    calls: list[str] = []
+
+    def fake_discover(provider: str, config=None):  # type: ignore[no-untyped-def]
+        calls.append(provider)
+        return {
+            "provider": provider,
+            "options": [
+                {"id": "default", "label": "Default"},
+                {"id": f"{provider}-fresh", "label": f"{provider} fresh"},
+            ],
+            "source": "test",
+            "query": "test",
+            "live": True,
+            "error": None,
+        }
+
+    monkeypatch.setattr(
+        "agent_cowork.model_discovery.discover_models", fake_discover
+    )
+    monkeypatch.setattr(
+        "agent_cowork.model_cache.discover_models", fake_discover
+    )
+
+    def fake_discover_all(configs_by_provider=None):  # type: ignore[no-untyped-def]
+        from agent_cowork.models import HARNESS_MODELS
+
+        models = {}
+        discovery = {}
+        for provider in HARNESS_MODELS:
+            result = fake_discover(provider)
+            models[provider] = result["options"]
+            discovery[provider] = {
+                "source": result["source"],
+                "query": result["query"],
+                "live": result["live"],
+                "error": result["error"],
+            }
+        return {"models": models, "discovery": discovery}
+
+    monkeypatch.setattr(
+        "agent_cowork.model_cache.discover_all_models", fake_discover_all
+    )
+
+    client = TestClient(create_app())
+    res = client.post("/api/harness-models/refresh")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert "models" in body
+    assert "discovery" in body
+    assert set(body["models"]) == {
+        "claude-code",
+        "codex",
+        "cursor",
+        "antigravity",
+    }
+    assert any(
+        o["id"] == "codex-fresh" for o in body["models"]["codex"]
+    )
+    assert body["discovery"]["codex"]["cached"] is False
+    assert set(calls) == {"claude-code", "codex", "cursor", "antigravity"}

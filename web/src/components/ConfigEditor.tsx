@@ -17,6 +17,7 @@ import {
   normalizeHarnessModeId,
   normalizeHarnessModelId,
   type HarnessModelOption,
+  type ProviderKind,
 } from "../../../shared/types";
 
 interface Props {
@@ -49,8 +50,8 @@ export function ConfigEditor({
   const [modelOptions, setModelOptions] = useState<HarnessModelOption[]>(
     HARNESS_MODELS[config.provider] ?? HARNESS_MODELS["claude-code"],
   );
-  const [modelRefreshing, setModelRefreshing] = useState(false);
   const [modelNote, setModelNote] = useState<string | null>(null);
+  const [modelReloadToken, setModelReloadToken] = useState(0);
 
   useEffect(() => {
     setDraft(config);
@@ -60,6 +61,18 @@ export function ConfigEditor({
     void api.hasSecret(config.id, "apiKey").then(setHasApi);
     void api.hasSecret(config.id, "adminKey").then(setHasAdmin);
   }, [config]);
+
+  useEffect(() => {
+    function onRefreshed(event: Event) {
+      const detail = (event as CustomEvent<{ provider?: ProviderKind }>).detail;
+      if (detail?.provider && detail.provider !== draft.provider) return;
+      setModelReloadToken((value) => value + 1);
+    }
+    window.addEventListener(HARNESS_MODELS_REFRESHED_EVENT, onRefreshed);
+    return () => {
+      window.removeEventListener(HARNESS_MODELS_REFRESHED_EVENT, onRefreshed);
+    };
+  }, [draft.provider]);
 
   useEffect(() => {
     let cancelled = false;
@@ -83,37 +96,7 @@ export function ConfigEditor({
     return () => {
       cancelled = true;
     };
-  }, [draft.provider]);
-
-  async function refreshModels() {
-    setModelRefreshing(true);
-    setModelNote(null);
-    const fallback =
-      HARNESS_MODELS[draft.provider] ?? HARNESS_MODELS["claude-code"];
-    try {
-      const result = await api.refreshHarnessModels(draft.provider);
-      if (result.options?.length) {
-        setModelOptions(result.options);
-      } else {
-        setModelOptions(fallback);
-      }
-      const count = result.options?.length ?? 0;
-      setModelNote(
-        result.error
-          ? `Refreshed with fallback (${result.error}).`
-          : `Refreshed ${count} models.`,
-      );
-      window.dispatchEvent(
-        new CustomEvent(HARNESS_MODELS_REFRESHED_EVENT, {
-          detail: { provider: draft.provider },
-        }),
-      );
-    } catch (err) {
-      setModelNote(err instanceof Error ? err.message : String(err));
-    } finally {
-      setModelRefreshing(false);
-    }
-  }
+  }, [draft.provider, modelReloadToken]);
 
   function setSetting(key: string, value: string) {
     setDraft((d) => ({
@@ -253,19 +236,9 @@ export function ConfigEditor({
               <option value={draft.model}>{draft.model}</option>
             ) : null}
           </select>
-          <div className="settings-model-actions">
-            <button
-              type="button"
-              className="btn"
-              disabled={modelRefreshing}
-              onClick={() => void refreshModels()}
-            >
-              {modelRefreshing ? "Refreshing…" : "Refresh models"}
-            </button>
-            {modelNote ? (
-              <span className="muted settings-model-note">{modelNote}</span>
-            ) : null}
-          </div>
+          {modelNote ? (
+            <p className="muted settings-model-note">{modelNote}</p>
+          ) : null}
         </div>
         <div>
           <label>Agent mode</label>

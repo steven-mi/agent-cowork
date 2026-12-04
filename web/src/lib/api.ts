@@ -12,6 +12,7 @@ import type {
   HarnessModeCliMeta,
   HarnessModeOption,
   HarnessModelDiscovery,
+  HarnessModelsCatalog,
   HarnessOverview,
   HostIdentity,
   ProviderKind,
@@ -306,6 +307,10 @@ export const api = {
     request<HarnessModelDiscovery>(
       `/api/harness-models/${encodeURIComponent(provider)}`,
     ),
+  refreshAllHarnessModels: () =>
+    request<HarnessModelsCatalog>("/api/harness-models/refresh", {
+      method: "POST",
+    }),
   refreshHarnessModels: (provider: ProviderKind) =>
     request<HarnessModelDiscovery>(
       `/api/harness-models/${encodeURIComponent(provider)}/refresh`,
