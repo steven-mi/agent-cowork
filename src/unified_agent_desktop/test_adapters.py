@@ -69,10 +69,22 @@ def test_codex_command_uses_exec(tmp_path: Path) -> None:
     assert cmd[-1] == "hello"
 
 
-def test_cursor_command_uses_print(tmp_path: Path) -> None:
+def test_cursor_command_uses_print(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     binary = tmp_path / "cursor-agent"
     binary.write_text("#!/bin/sh\n", encoding="utf-8")
     binary.chmod(0o755)
+    cursor._help_text.cache_clear()
+    monkeypatch.setattr(
+        cursor,
+        "_help_text",
+        lambda _binary: (
+            "Usage: agent\n  -p, --print\n  --output-format <format>\n"
+            "  -f, --force\n  --workspace <path>\n  --stream-partial-output\n"
+            "  --trust\n"
+        ),
+    )
     cmd = cursor.build_command(
         "hello",
         config={"settings": {"agentPath": str(binary)}},
@@ -82,6 +94,51 @@ def test_cursor_command_uses_print(tmp_path: Path) -> None:
     assert "--force" in cmd
     assert "--trust" not in cmd
     assert cmd[-1] == "hello"
+
+
+def test_cursor_never_passes_trust_even_if_help_lists_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary = tmp_path / "cursor-agent"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cursor._help_text.cache_clear()
+    monkeypatch.setattr(
+        cursor,
+        "_help_text",
+        lambda _binary: "  --print\n  --trust\n  --force\n",
+    )
+    cmd = cursor.build_command(
+        "hello",
+        config={"settings": {"agentPath": str(binary), "trust": True}},
+    )
+    assert "--trust" not in cmd
+
+
+def test_cursor_skips_unsupported_optional_flags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary = tmp_path / "cursor-agent"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cursor._help_text.cache_clear()
+    monkeypatch.setattr(
+        cursor,
+        "_help_text",
+        lambda _binary: "Usage: agent\n  -p, --print\n  --output-format <format>\n",
+    )
+    cmd = cursor.build_command(
+        "hello",
+        config={
+            "settings": {"agentPath": str(binary), "outputFormat": "stream-json"},
+            "workspacePath": str(tmp_path),
+        },
+    )
+    assert "--print" in cmd
+    assert "--force" not in cmd
+    assert "--stream-partial-output" not in cmd
+    assert "--workspace" not in cmd
+    assert "--trust" not in cmd
 
 
 def test_antigravity_ignores_claude_clipath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
