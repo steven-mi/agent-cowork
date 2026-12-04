@@ -16,7 +16,8 @@ For the always-on host + Tailscale layout, see [RECOMMENDED_SETUP.md](RECOMMENDE
 ```bash
 git clone https://github.com/steven-mi/agent-cowork.git
 cd agent-cowork
-uv sync                         # create .venv + install the package
+uv sync --extra test --extra lint   # package + pytest + unused-code linters
+npm install                         # Vite UI + knip
 ```
 
 ### Hot reload (`uad dev`)
@@ -72,7 +73,7 @@ uad serve
 | `web/` | Vite + React app |
 | `web/vite.config.ts` | Dev server (proxies `/api` → `:8787`); build output → `agent_cowork/static` |
 | `shared/types.ts` | Shared types between UI and backend contracts |
-| `package.json` | `npm run dev` / `npm run build` / `npm run typecheck` |
+| `package.json` | `npm run dev` / `npm run build` / `npm run typecheck` / `npm run lint:unused` |
 
 Typical loop:
 
@@ -158,18 +159,36 @@ Useful entry points:
 Python session / search / CLI tests:
 
 ```bash
-uv sync --extra test
+uv sync --extra test --extra lint
 uv run pytest
 ```
 
-Frontend typecheck:
+Frontend typecheck + routes smoke test:
 
 ```bash
 npm install
 npm run typecheck
+npm run test:routes
 ```
 
 Playwright is available as a devDependency for manual screenshot scripts under `scripts/`.
+
+## Unused / dead-code lint
+
+CI runs these on every PR (see `.github/workflows/ci.yml`). Locally:
+
+```bash
+# Python — unused imports/args (ruff) + dead symbols (vulture)
+uv sync --extra lint
+uv run ruff check agent_cowork hatch_build.py tests
+uv run vulture
+
+# Frontend — unused files/exports/deps (knip); tsc already has noUnusedLocals
+npm install
+npm run lint:unused
+```
+
+`knip` treats `web/src/**/*.test.ts` as entries so smoke tests are not flagged as unused files.
 
 ## Contributing / PRs
 
@@ -177,7 +196,7 @@ Playwright is available as a devDependency for manual screenshot scripts under `
 2. Keep customer-facing docs in `README.md`; put developer detail here.
 3. Prefer focused PRs (docs-only vs UI vs adapters).
 4. Before opening a PR:
-   - run the relevant tests / typecheck above
+   - run the relevant tests / typecheck / unused-code lint above
    - if you change the UI, rebuild static assets (`uv run uad serve --build` or `npm run build`) and commit `agent_cowork/static/**` when customers need the update
 5. Open a ready-for-review PR against `main` with a short summary of user-visible vs contributor-only changes.
 

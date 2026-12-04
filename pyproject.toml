@@ -36,6 +36,10 @@ test = [
   "pytest>=8.0.0",
   "httpx>=0.27.0",
 ]
+lint = [
+  "ruff>=0.11.0",
+  "vulture>=2.14",
+]
 
 [project.urls]
 Homepage = "https://github.com/steven-mi/agent-cowork"
@@ -75,6 +79,37 @@ package = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+# Unused / dead-code lint (Python). Keep select focused on unused symbols.
+[tool.ruff]
+target-version = "py311"
+src = ["agent_cowork", "hatch_build.py", "tests"]
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+  "F401", # unused-import
+  "F504", # unused-keyword-argument (percent format)
+  "F522", # unused-format-string-argument
+  "F523", # unused-positional-format-argument
+  "F841", # unused-variable
+  "ARG",  # unused-function-argument
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Pytest fixtures / TestClient callbacks often take unused names by convention.
+"tests/**" = ["ARG"]
+
+[tool.vulture]
+paths = ["agent_cowork", "hatch_build.py"]
+exclude = ["*/static/*"]
+min_confidence = 80
+ignore_names = [
+  # FastAPI / Starlette inject these by name.
+  "request",
+  "background_tasks",
+  "websocket",
+]
 
 # Static UI lives under agent_cowork/static (commit before release).
 # Customers: `uvx --from git+https://github.com/steven-mi/agent-cowork uad serve`

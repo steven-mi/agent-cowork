@@ -18,7 +18,7 @@ export type AppRoute = ChatRoute | SettingsRoute;
 
 const PROVIDER_SET = new Set<string>(PROVIDER_ORDER);
 
-export function isProviderKind(value: string): value is ProviderKind {
+function isProviderKind(value: string): value is ProviderKind {
   return PROVIDER_SET.has(value);
 }
 

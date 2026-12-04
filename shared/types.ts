@@ -30,7 +30,7 @@ export type VendorAccountKind =
 
 export type ExecutionBackend = "local_cli" | "cloud_runner" | "none";
 
-export interface ProviderCapabilities {
+interface ProviderCapabilities {
   interactiveChat: boolean;
   configReadWrite: boolean;
   usageReadOfficial: boolean;
@@ -211,30 +211,9 @@ export const HARNESS_MODELS: Record<ProviderKind, HarnessModelOption[]> = {
   ],
 };
 
-/** Whether the local adapter already passes `--model` when spawning. */
-export const HARNESS_MODEL_CLI: Record<
-  ProviderKind,
-  { flag: string; wired: boolean }
-> = {
-  "claude-code": { flag: "--model", wired: true },
-  codex: { flag: "--model", wired: true },
-  cursor: { flag: "--model", wired: true },
-  antigravity: { flag: "--model", wired: true },
-  pi: { flag: "--model", wired: true },
-};
-
 export function normalizeHarnessModelId(model?: string | null): string {
   const value = (model ?? "").trim();
   return value || "default";
-}
-
-export function harnessModelLabel(
-  provider: ProviderKind,
-  model?: string | null,
-): string {
-  const id = normalizeHarnessModelId(model);
-  const hit = HARNESS_MODELS[provider]?.find((m) => m.id === id);
-  return hit?.label ?? id;
 }
 
 export interface ActiveWorkspace {
@@ -316,12 +295,6 @@ export interface HarnessOverviewRow {
   /** Setup steps shown when the harness is not detected on this machine. */
   setupInstructions: string[];
 }
-
-export const HARNESS_STATUS_LABELS: Record<HarnessStatus, string> = {
-  not_configured: "Not Configured",
-  deactivated: "Deactivated",
-  active: "Active",
-};
 
 /** Short install / login steps per harness for Settings. */
 export const HARNESS_SETUP_INSTRUCTIONS: Record<ProviderKind, string[]> = {
@@ -423,7 +396,7 @@ export const PROVIDER_LABELS: Record<ProviderKind, string> = {
 };
 
 /** Core harnesses for first-run / picker defaults. */
-export const CORE_HARNESSES: ProviderKind[] = [
+const CORE_HARNESSES: ProviderKind[] = [
   "claude-code",
   "codex",
   "cursor",
@@ -447,13 +420,6 @@ export function enabledProvidersFromConfigs(
     }
   }
   return out;
-}
-
-export function harnessStatusFromConfig(
-  config: AgentConfiguration | undefined | null,
-): HarnessStatus {
-  if (!config) return "not_configured";
-  return config.enabled === false ? "deactivated" : "active";
 }
 
 export const PROVIDER_CAPABILITIES: Record<ProviderKind, ProviderCapabilities> =
@@ -499,6 +465,3 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKind, ProviderCapabilities> =
       requiresLocalCli: true,
     },
   };
-
-export const DEFAULT_CLI_URL = "http://127.0.0.1:8787";
-export const CLI_VERSION = "0.1.0";

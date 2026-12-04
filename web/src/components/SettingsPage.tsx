@@ -80,7 +80,6 @@ export function SettingsPage({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once on open
   }, []);
 
   const activeRow = useMemo(() => {
@@ -114,7 +113,6 @@ export function SettingsPage({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- route-driven
   }, [activeProvider, activeRow?.detected, activeRow?.configId]);
 
   async function toggleEnabled(row: HarnessOverviewRow) {
