@@ -44,6 +44,39 @@ function shortLabel(provider: ProviderKind): string {
   }
 }
 
+function formatChatDate(iso: string | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfThat = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const dayDiff = Math.round(
+    (startOfToday.getTime() - startOfThat.getTime()) / 86_400_000,
+  );
+  if (dayDiff === 0) {
+    return d.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+  if (dayDiff === 1) return "Yesterday";
+  if (dayDiff > 1 && dayDiff < 7) {
+    return d.toLocaleDateString(undefined, { weekday: "short" });
+  }
+  if (d.getFullYear() === now.getFullYear()) {
+    return d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    });
+  }
+  return d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export function ConfigSidebar({
   configs,
   selectedId,
@@ -84,7 +117,6 @@ export function ConfigSidebar({
     <aside className="sidebar">
       <div className="sidebar-top">
         <h1 className="sidebar-brand">Agent Cowork</h1>
-        <p className="sidebar-note">Recent chats</p>
       </div>
 
       <div className="sidebar-actions">
@@ -94,20 +126,32 @@ export function ConfigSidebar({
       </div>
 
       <div className="session-list">
+        <h2 className="session-section-label">Recent</h2>
         {history.length === 0 ? (
           <p className="empty">No chats yet. Press New to start.</p>
         ) : (
-          history.map((c) => (
-            <button
-              key={c.id}
-              className={`session-item ${selectedId === c.id && !settingsOpen ? "active" : ""}`}
-              onClick={() => onSelect(c.id)}
-              onDoubleClick={() => onEdit(c.id)}
-            >
-              <div className="name">{c.name}</div>
-              <div className="meta">{PROVIDER_LABELS[c.provider]}</div>
-            </button>
-          ))
+          history.map((c) => {
+            const when = c.updatedAt || c.createdAt;
+            const dateLabel = formatChatDate(when);
+            return (
+              <button
+                key={c.id}
+                className={`session-item ${selectedId === c.id && !settingsOpen ? "active" : ""}`}
+                onClick={() => onSelect(c.id)}
+                onDoubleClick={() => onEdit(c.id)}
+              >
+                <div className="session-item-row">
+                  <div className="name">{c.name}</div>
+                  {dateLabel ? (
+                    <time className="date" dateTime={when}>
+                      {dateLabel}
+                    </time>
+                  ) : null}
+                </div>
+                <div className="meta">{PROVIDER_LABELS[c.provider]}</div>
+              </button>
+            );
+          })
         )}
       </div>
 
