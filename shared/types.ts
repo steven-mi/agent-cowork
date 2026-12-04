@@ -80,9 +80,15 @@ export interface CliStatus {
 export interface AppMeta {
   firstRunCompleted: boolean;
   reusedProviders: ProviderKind[];
+  /** Active project folder applied to newly created sessions. */
+  activeWorkspacePath?: string | null;
   cliBaseUrl?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ActiveWorkspace {
+  path: string | null;
 }
 
 export interface AppState {

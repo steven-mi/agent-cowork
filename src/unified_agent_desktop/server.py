@@ -31,10 +31,12 @@ from .store import (
     load_state,
     secret_present,
     set_secret,
+    update_active_workspace,
     upsert_configuration,
     usage_stub,
 )
 from .vendor_detect import detect_vendor_configs
+from .workspace import get_active_workspace, pick_directory
 
 
 class FirstRunBody(BaseModel):
@@ -44,6 +46,14 @@ class FirstRunBody(BaseModel):
 class NewConfigBody(BaseModel):
     provider: str
     name: str | None = None
+
+
+class WorkspaceBody(BaseModel):
+    path: str | None = None
+
+
+class WorkspaceBrowseBody(BaseModel):
+    start: str | None = None
 
 
 class SecretBody(BaseModel):
@@ -127,8 +137,40 @@ def create_app() -> FastAPI:
     def new_configuration(body: NewConfigBody) -> dict[str, Any]:
         if body.provider not in SUPPORTED_PROVIDERS:
             raise HTTPException(400, "unsupported provider")
-        config = create_blank_configuration(body.provider, body.name)
+        active = get_active_workspace(load_state())
+        config = create_blank_configuration(
+            body.provider, body.name, workspace_path=active
+        )
         return upsert_configuration(config)
+
+    @app.get("/api/workspace")
+    def workspace_get() -> dict[str, Any]:
+        path = get_active_workspace(load_state())
+        return {"path": path}
+
+    @app.put("/api/workspace")
+    def workspace_put(body: WorkspaceBody) -> dict[str, Any]:
+        try:
+            state = update_active_workspace(body.path)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"path": get_active_workspace(state)}
+
+    @app.post("/api/workspace/browse")
+    def workspace_browse(body: WorkspaceBrowseBody = WorkspaceBrowseBody()) -> dict[str, Any]:
+        start = body.start or get_active_workspace(load_state())
+        picked = pick_directory(start)
+        if not picked:
+            return {"path": None, "cancelled": True, "available": False}
+        try:
+            state = update_active_workspace(picked)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {
+            "path": get_active_workspace(state),
+            "cancelled": False,
+            "available": True,
+        }
 
     @app.get("/api/adapters/{provider}")
     def adapter_status(provider: str, configurationId: str | None = None) -> dict[str, Any]:
