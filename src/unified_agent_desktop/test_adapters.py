@@ -45,13 +45,32 @@ def test_claude_command_uses_print(tmp_path: Path) -> None:
     binary.chmod(0o755)
     cmd = claude_code.build_command(
         "hello",
-        config={"settings": {"cliPath": str(binary)}, "model": "sonnet"},
+        config={
+            "settings": {"cliPath": str(binary)},
+            "model": "sonnet",
+            "workspacePath": str(tmp_path),
+        },
     )
     assert cmd[0] == str(binary)
     assert "--print" in cmd
     assert "--model" in cmd
     assert "sonnet" in cmd
+    assert "--tools" not in cmd
     assert cmd[-1] == "hello"
+
+
+def test_claude_nofolder_disables_tools(tmp_path: Path) -> None:
+    binary = tmp_path / "claude"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cmd = claude_code.build_command(
+        "hello",
+        config={"settings": {"cliPath": str(binary)}},
+    )
+    assert "--tools" in cmd
+    assert cmd[cmd.index("--tools") + 1] == ""
+    assert "--permission-mode" in cmd
+    assert "dontAsk" in cmd
 
 
 def test_codex_command_uses_exec(tmp_path: Path) -> None:
@@ -60,13 +79,28 @@ def test_codex_command_uses_exec(tmp_path: Path) -> None:
     binary.chmod(0o755)
     cmd = codex.build_command(
         "hello",
-        config={"settings": {"cliPath": str(binary), "sandbox": "read-only"}},
+        config={
+            "settings": {"cliPath": str(binary), "sandbox": "workspace-write"},
+            "workspacePath": str(tmp_path),
+        },
     )
     assert cmd[:2] == [str(binary), "exec"]
     assert "--sandbox" in cmd
-    assert "read-only" in cmd
+    assert "workspace-write" in cmd
     assert "--skip-git-repo-check" in cmd
     assert cmd[-1] == "hello"
+
+
+def test_codex_nofolder_forces_readonly(tmp_path: Path) -> None:
+    binary = tmp_path / "codex"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cmd = codex.build_command(
+        "hello",
+        config={"settings": {"cliPath": str(binary), "sandbox": "workspace-write"}},
+    )
+    assert "read-only" in cmd
+    assert "workspace-write" not in cmd
 
 
 def test_cursor_command_uses_print(
@@ -87,13 +121,45 @@ def test_cursor_command_uses_print(
     )
     cmd = cursor.build_command(
         "hello",
-        config={"settings": {"agentPath": str(binary)}},
+        config={
+            "settings": {"agentPath": str(binary)},
+            "workspacePath": str(tmp_path),
+        },
     )
     assert cmd[0] == str(binary)
     assert "--print" in cmd
     assert "--force" in cmd
     assert "--trust" not in cmd
+    assert "--workspace" in cmd
     assert cmd[-1] == "hello"
+
+
+def test_cursor_nofolder_uses_ask_sandbox(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary = tmp_path / "cursor-agent"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cursor._help_text.cache_clear()
+    monkeypatch.setattr(
+        cursor,
+        "_help_text",
+        lambda _binary: (
+            "Usage: agent\n  -p, --print\n  --output-format <format>\n"
+            "  -f, --force\n  --mode <mode>\n  --sandbox <mode>\n"
+            "  --workspace <path>\n"
+        ),
+    )
+    cmd = cursor.build_command(
+        "hello",
+        config={"settings": {"agentPath": str(binary)}},
+    )
+    assert "--force" not in cmd
+    assert "--mode" in cmd
+    assert "ask" in cmd
+    assert "--sandbox" in cmd
+    assert "enabled" in cmd
+    assert "--workspace" in cmd
 
 
 def test_cursor_never_passes_trust_even_if_help_lists_it(
@@ -169,10 +235,41 @@ def test_pi_command_uses_print(tmp_path: Path) -> None:
     binary.chmod(0o755)
     cmd = pi.build_command(
         "hello",
-        config={"settings": {"cliPath": str(binary)}},
+        config={
+            "settings": {"cliPath": str(binary)},
+            "workspacePath": str(tmp_path),
+        },
     )
     assert cmd[:2] == [str(binary), "--print"]
+    assert "--no-tools" not in cmd
     assert cmd[-1] == "hello"
+
+
+def test_pi_nofolder_disables_tools(tmp_path: Path) -> None:
+    binary = tmp_path / "pi"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cmd = pi.build_command(
+        "hello",
+        config={"settings": {"cliPath": str(binary)}},
+    )
+    assert "--no-tools" in cmd
+
+
+def test_resolve_run_cwd_never_inherits_none(tmp_path: Path) -> None:
+    from unified_agent_desktop.adapters.spawn import (
+        conversation_only_cwd,
+        resolve_run_cwd,
+        workspace_cwd,
+    )
+
+    assert workspace_cwd({}) is None
+    assert workspace_cwd({"workspacePath": ""}) is None
+    cwd = resolve_run_cwd({})
+    assert cwd == conversation_only_cwd()
+    assert Path(cwd).is_dir()
+    project = resolve_run_cwd({"workspacePath": str(tmp_path)})
+    assert project == str(tmp_path.resolve()) or project == str(tmp_path)
 
 
 def test_run_adapter_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:

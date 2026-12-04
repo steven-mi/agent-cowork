@@ -6,7 +6,13 @@ from pathlib import Path
 from typing import Any
 
 from .cli_model import append_model_flag
-from .spawn import extract_text_payload, resolve_binary, run_command, workspace_cwd
+from .spawn import (
+    extract_text_payload,
+    is_conversation_only,
+    resolve_binary,
+    resolve_run_cwd,
+    run_command,
+)
 
 DEFAULT_BINARY = "codex"
 
@@ -27,12 +33,18 @@ def build_command(
     cfg = config or {}
     settings = cfg.get("settings") or {}
     binary = resolve_binary_for(cfg) or str(settings.get("cliPath") or DEFAULT_BINARY)
-    sandbox = str(settings.get("sandbox") or "workspace-write").strip() or "workspace-write"
+    if is_conversation_only(cfg):
+        # Read-only against an empty temp cwd — no project writes.
+        sandbox = "read-only"
+    else:
+        sandbox = (
+            str(settings.get("sandbox") or "workspace-write").strip() or "workspace-write"
+        )
     cmd: list[str] = [binary, "exec", "--sandbox", sandbox]
     cmd = append_model_flag(cmd, cfg)
-    cwd = workspace_cwd(cfg)
+    cwd = resolve_run_cwd(cfg)
     # Outside a git repo Codex refuses unless this flag is set.
-    if cwd is None or not (Path(cwd) / ".git").exists():
+    if not (Path(cwd) / ".git").exists():
         cmd.append("--skip-git-repo-check")
     cmd.append(prompt)
     return cmd
@@ -81,7 +93,7 @@ def run_oneshot(
             "text": "",
         }
     cmd = build_command(prompt, config=config)
-    result = run_command(cmd, cwd=workspace_cwd(config), timeout=timeout)
+    result = run_command(cmd, cwd=resolve_run_cwd(config), timeout=timeout)
     # Codex writes the final answer to stdout; progress goes to stderr.
     text = extract_text_payload(result.get("stdout") or result.get("text") or "")
     ok = result.get("returncode") == 0 and bool(text)

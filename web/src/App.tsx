@@ -133,11 +133,13 @@ export default function App() {
     return enabledProviders[0] ?? null;
   }, [enabledProviders, harness]);
 
+  // Only when opening a different chat — do not reset the chip after a
+  // mid-thread harness switch (session.provider may differ from home profile).
   useEffect(() => {
     if (selected && selected.enabled !== false) {
       setHarness(selected.provider);
     }
-  }, [selected]);
+  }, [selected?.id]);
 
   useEffect(() => {
     if (enabledProviders.length === 0) return;

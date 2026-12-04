@@ -664,8 +664,15 @@ def usage_stub(configuration_id: str) -> dict[str, Any]:
                 f"${session_spent:.2f} of {label} envelope until the official client lands."
             ),
         }
+    # Infer personal vs org from auth mode (and legacy vendorAccountKind if set).
+    # Settings no longer asks for account kind — Admin key / authMode are enough.
     usage = config.get("usage") or {}
-    if usage.get("vendorAccountKind") == "personal_subscription":
+    auth_mode = str(config.get("authMode") or "")
+    is_personal = (
+        usage.get("vendorAccountKind") == "personal_subscription"
+        or auth_mode == "subscription_login"
+    )
+    if is_personal:
         extra = ""
         if provider == "antigravity":
             extra = " Antigravity personal quota is via CLI `/usage` (TUI), not a public HTTP API."

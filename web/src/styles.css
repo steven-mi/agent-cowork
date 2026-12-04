@@ -1409,8 +1409,15 @@ code {
   margin: 2px 0 6px;
 }
 
+.composer-workspace-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
 .composer-workspace-main {
-  width: 100%;
+  flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1424,6 +1431,30 @@ code {
   color: inherit;
   font: inherit;
   transition: background var(--ease);
+}
+
+.composer-workspace-clear {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+
+.composer-workspace-clear:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--ink-soft);
+}
+
+.composer-workspace-clear:disabled {
+  opacity: 0.55;
 }
 
 .composer-workspace-main:hover:not(:disabled) {

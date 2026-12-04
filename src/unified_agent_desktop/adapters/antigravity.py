@@ -9,7 +9,13 @@ import json
 from typing import Any
 
 from .cli_model import append_model_flag
-from .spawn import extract_text_payload, resolve_binary as resolve_bin, run_command, workspace_cwd
+from .spawn import (
+    extract_text_payload,
+    is_conversation_only,
+    resolve_binary as resolve_bin,
+    resolve_run_cwd,
+    run_command,
+)
 
 DEFAULT_BINARY = "agy"
 
@@ -40,10 +46,13 @@ def build_command(
     if mode and str(mode) not in {"", "default"}:
         cmd.extend(["--mode", str(mode)])
 
-    if settings.get("sandbox"):
+    conversation_only = is_conversation_only(cfg)
+    if conversation_only or settings.get("sandbox"):
         cmd.append("--sandbox")
 
-    if settings.get("dangerouslySkipPermissions"):
+    # Never skip permissions in no-folder mode — headless soft-denies tools
+    # that would need approval, which is what we want for chat-only.
+    if settings.get("dangerouslySkipPermissions") and not conversation_only:
         cmd.append("--dangerously-skip-permissions")
 
     return cmd
@@ -103,7 +112,7 @@ def run_oneshot(
     cfg["settings"] = settings
     cmd = build_command(prompt, config=cfg, output_format="json")
 
-    spawned = run_command(cmd, cwd=workspace_cwd(cfg), timeout=timeout)
+    spawned = run_command(cmd, cwd=resolve_run_cwd(cfg), timeout=timeout)
     stdout = (spawned.get("stdout") or "").strip()
     stderr = (spawned.get("stderr") or "").strip()
     payload: Any = None

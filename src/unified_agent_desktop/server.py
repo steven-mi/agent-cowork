@@ -34,14 +34,13 @@ from .store import (
     dedupe_empty_configurations,
     delete_configuration,
     effective_adapter_config,
+    find_configuration_for_provider,
     get_or_create_configuration,
     harness_budget_summary,
     harness_overview,
     load_state,
     remembered_harness_model,
-    retarget_configuration_provider,
     secret_present,
-    settings_match_provider,
     set_harness_model,
     set_secret,
     update_active_workspace,
@@ -418,19 +417,17 @@ def create_app() -> FastAPI:
         )
         if config is None:
             raise HTTPException(404, "Configuration not found")
-        if config.get("enabled") is False:
-            raise HTTPException(400, "Harness is deactivated — enable it in Settings")
         provider = str(body.provider or config.get("provider") or "")
         if provider not in SUPPORTED_PROVIDERS:
             raise HTTPException(400, "unsupported provider")
-        # Retarget settings/binary so Antigravity never keeps Claude’s cliPath, etc.
-        if config.get("provider") != provider or not settings_match_provider(
-            provider, config.get("settings") or {}
-        ):
-            config = upsert_configuration(
-                retarget_configuration_provider(config, provider, state=state)
+        # Session may run a different Active harness than the chat's home
+        # profile. Never rewrite this row's provider — that made other Active
+        # harnesses disappear from the chip list.
+        target = find_configuration_for_provider(provider, state=state)
+        if target is None or target.get("enabled") is False:
+            raise HTTPException(
+                400, "Harness is deactivated — enable it in Settings"
             )
-            state = load_state()
         adapter_config = effective_adapter_config(config, provider, state=state)
         return config, adapter_config, provider, content
 
@@ -628,19 +625,13 @@ def create_app() -> FastAPI:
             raise HTTPException(400, "unsupported provider")
         state = set_harness_model(body.provider, body.model)
         config_out: dict[str, Any] | None = None
-        if body.configurationId:
-            config = next(
-                (
-                    c
-                    for c in state.get("configurations") or []
-                    if c.get("id") == body.configurationId
-                ),
-                None,
-            )
-            if config is None:
-                raise HTTPException(404, "Configuration not found")
-            next_cfg = apply_model_to_configuration(config, body.model)
-            next_cfg["provider"] = body.provider
+        # Persist the model on the dedicated profile for this harness — never
+        # rewrite another chat's provider field.
+        profile = find_configuration_for_provider(body.provider, state=state)
+        if body.configurationId and profile is None:
+            raise HTTPException(404, "Configuration not found")
+        if profile is not None:
+            next_cfg = apply_model_to_configuration(profile, body.model)
             config_out = upsert_configuration(next_cfg)
             state = load_state()
         return {
@@ -668,18 +659,16 @@ def create_app() -> FastAPI:
         )
         if config is None:
             raise HTTPException(404, "Configuration not found")
-        from_provider = body.fromProvider or config.get("provider")
-        # Retarget provider + settings/binary (never keep Claude’s cliPath on Antigravity).
-        next_cfg = retarget_configuration_provider(
-            config, body.provider, state=state
+        target = find_configuration_for_provider(body.provider, state=state)
+        if target is None or target.get("enabled") is False:
+            raise HTTPException(
+                400, "Harness is deactivated — enable it in Settings"
+            )
+        session = load_session(configuration_id) or ensure_session(configuration_id)
+        from_provider = body.fromProvider or session.get("provider") or config.get(
+            "provider"
         )
-        if (
-            next_cfg.get("provider") != config.get("provider")
-            or next_cfg.get("model") != config.get("model")
-            or next_cfg.get("settings") != config.get("settings")
-            or next_cfg.get("name") != config.get("name")
-        ):
-            upsert_configuration(next_cfg)
+        # Session-only switch: keep every Active harness profile intact.
         return switch_harness(
             configuration_id,
             to_provider=body.provider,

@@ -5,7 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from .cli_model import append_model_flag
-from .spawn import extract_text_payload, resolve_binary, run_command, workspace_cwd
+from .spawn import (
+    extract_text_payload,
+    is_conversation_only,
+    resolve_binary,
+    resolve_run_cwd,
+    run_command,
+)
 
 DEFAULT_BINARY = "claude"
 
@@ -31,8 +37,14 @@ def build_command(
     # `--print` / `-p`: non-interactive; final answer on stdout.
     cmd: list[str] = [binary, "--print", "--output-format", fmt]
     cmd = append_model_flag(cmd, cfg)
-    # Avoid interactive permission prompts for local chat turns.
-    permission = str(settings.get("permissionMode") or "bypassPermissions").strip()
+
+    if is_conversation_only(cfg):
+        # Official: empty --tools disables built-in tools (conversation-only).
+        cmd.extend(["--tools", ""])
+        permission = str(settings.get("permissionMode") or "dontAsk").strip()
+    else:
+        # Avoid interactive permission prompts for local chat turns.
+        permission = str(settings.get("permissionMode") or "bypassPermissions").strip()
     if permission:
         cmd.extend(["--permission-mode", permission])
     cmd.append(prompt)
@@ -83,7 +95,7 @@ def run_oneshot(
             "text": "",
         }
     cmd = build_command(prompt, config=config)
-    result = run_command(cmd, cwd=workspace_cwd(config), timeout=timeout)
+    result = run_command(cmd, cwd=resolve_run_cwd(config), timeout=timeout)
     text = extract_text_payload(result.get("text") or "")
     return {
         **result,
