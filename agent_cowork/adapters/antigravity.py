@@ -42,9 +42,12 @@ def build_command(
     cmd: list[str] = [binary, "-p", prompt, "--output-format", fmt]
     cmd = append_model_flag(cmd, cfg)
 
-    mode = settings.get("mode")
-    if mode and str(mode) not in {"", "default"}:
-        cmd.extend(["--mode", str(mode)])
+    from agent_cowork.modes import resolve_mode
+
+    # Official: --mode accept-edits|auto|plan; omit for default mode.
+    mode = resolve_mode({**cfg, "provider": "antigravity"})
+    if mode:
+        cmd.extend(["--mode", mode])
 
     conversation_only = is_conversation_only(cfg)
     if conversation_only or settings.get("sandbox"):

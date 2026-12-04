@@ -50,6 +50,11 @@ export interface AgentConfiguration {
    */
   workspacePath?: string;
   model?: string;
+  /**
+   * Agent / permission mode for the harness CLI (provider-specific values).
+   * Absent = harness adapter default. Codex has no mode flag — leave unset.
+   */
+  mode?: string;
   authMode: AuthMode;
   executionBackend: ExecutionBackend;
   settings: Record<string, unknown>;
@@ -98,6 +103,8 @@ export interface AppMeta {
   activeWorkspacePath?: string | null;
   /** Last-picked model id per harness (applied on switch / new chat). */
   harnessModels?: Partial<Record<ProviderKind, string>>;
+  /** Last-picked agent mode per harness (applied on switch / new chat). */
+  harnessModes?: Partial<Record<ProviderKind, string>>;
   cliBaseUrl?: string;
   createdAt: string;
   updatedAt: string;
@@ -212,6 +219,99 @@ export const HARNESS_MODELS: Record<ProviderKind, HarnessModelOption[]> = {
 export function normalizeHarnessModelId(model?: string | null): string {
   const value = (model ?? "").trim();
   return value || "default";
+}
+
+export interface HarnessModeOption {
+  id: string;
+  label: string;
+}
+
+export interface HarnessModeCliMeta {
+  flag: string | null;
+  wired: boolean;
+  reason?: string | null;
+}
+
+/**
+ * Official CLI mode options only. Keep in sync with ``agent_cowork.modes``.
+ * Codex has no headless agent-mode flag — empty list + unwired meta.
+ */
+export const HARNESS_MODES: Record<ProviderKind, HarnessModeOption[]> = {
+  "claude-code": [
+    { id: "adapter", label: "Adapter default" },
+    { id: "default", label: "Manual" },
+    { id: "acceptEdits", label: "Accept edits" },
+    { id: "plan", label: "Plan" },
+    { id: "auto", label: "Auto" },
+    { id: "dontAsk", label: "Don't ask" },
+    { id: "bypassPermissions", label: "Bypass permissions" },
+  ],
+  codex: [],
+  cursor: [
+    { id: "agent", label: "Agent" },
+    { id: "plan", label: "Plan" },
+    { id: "ask", label: "Ask" },
+  ],
+  antigravity: [
+    { id: "default", label: "Default" },
+    { id: "accept-edits", label: "Accept edits" },
+    { id: "auto", label: "Auto" },
+    { id: "plan", label: "Plan" },
+  ],
+};
+
+export const HARNESS_MODE_CLI: Record<ProviderKind, HarnessModeCliMeta> = {
+  "claude-code": { flag: "--permission-mode", wired: true },
+  codex: {
+    flag: null,
+    wired: false,
+    reason:
+      "Codex has no agent/plan mode flag for `codex exec`. Interactive `/plan` is TUI-only; headless runs use sandbox / approval flags instead.",
+  },
+  cursor: { flag: "--mode", wired: true },
+  antigravity: { flag: "--mode", wired: true },
+};
+
+export function normalizeHarnessModeId(
+  provider: ProviderKind,
+  mode?: string | null,
+): string {
+  const value = (mode ?? "").trim();
+  if (provider === "claude-code") return value || "adapter";
+  if (provider === "cursor") {
+    if (!value || value === "default" || value === "agent") return "agent";
+    return value;
+  }
+  if (provider === "antigravity") return value || "default";
+  if (provider === "codex") return "n/a";
+  return value || "default";
+}
+
+export function harnessModeLabel(
+  provider: ProviderKind,
+  mode?: string | null,
+): string {
+  const id = normalizeHarnessModeId(provider, mode);
+  if (provider === "codex" || !HARNESS_MODE_CLI[provider]?.wired) {
+    return "N/A";
+  }
+  const hit = HARNESS_MODES[provider]?.find((m) => m.id === id);
+  return hit?.label ?? id;
+}
+
+export function modeForStorage(
+  provider: ProviderKind,
+  mode?: string | null,
+): string | null {
+  if (!HARNESS_MODE_CLI[provider]?.wired) return null;
+  const value = (mode ?? "").trim();
+  if (!value) return null;
+  if (provider === "claude-code" && value === "adapter") return null;
+  if (provider === "cursor" && (value === "agent" || value === "default")) {
+    return null;
+  }
+  if (provider === "antigravity" && value === "default") return null;
+  return value;
 }
 
 export interface ActiveWorkspace {

@@ -7,10 +7,14 @@ import type {
   UsagePreferredSource,
 } from "../../../shared/types";
 import {
+  HARNESS_MODE_CLI,
+  HARNESS_MODES,
   HARNESS_MODELS,
   HARNESS_MODELS_REFRESHED_EVENT,
   PROVIDER_CAPABILITIES,
   PROVIDER_LABELS,
+  modeForStorage,
+  normalizeHarnessModeId,
   normalizeHarnessModelId,
   type HarnessModelOption,
 } from "../../../shared/types";
@@ -194,6 +198,12 @@ export function ConfigEditor({
         next.id,
       );
       if (modelResult.configuration) next = modelResult.configuration;
+      const modeResult = await api.setHarnessMode(
+        next.provider,
+        modeForStorage(next.provider, next.mode ?? null),
+        next.id,
+      );
+      if (modeResult.configuration) next = modeResult.configuration;
       if (apiKey.trim()) {
         next = await api.setSecret(draft.id, "apiKey", apiKey.trim());
         setApiKey("");
@@ -221,7 +231,6 @@ export function ConfigEditor({
     draft.provider === "cursor"
       ? "agentPath"
       : "cliPath";
-  const isAntigravity = draft.provider === "antigravity";
   const deactivated = draft.enabled === false;
 
   async function setEnabled(enabled: boolean) {
@@ -365,6 +374,43 @@ export function ConfigEditor({
           </div>
         </div>
         <div>
+          <label>Agent mode</label>
+          {HARNESS_MODE_CLI[draft.provider]?.wired ? (
+            <select
+              value={normalizeHarnessModeId(
+                draft.provider,
+                draft.mode ??
+                  (draft.provider === "claude-code"
+                    ? (draft.settings.permissionMode as string | undefined)
+                    : (draft.settings.mode as string | undefined)),
+              )}
+              onChange={(e) => {
+                const stored = modeForStorage(draft.provider, e.target.value);
+                setDraft({
+                  ...draft,
+                  mode: stored ?? undefined,
+                });
+              }}
+            >
+              {(HARNESS_MODES[draft.provider] ?? []).map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <>
+              <select value="n/a" disabled>
+                <option value="n/a">N/A</option>
+              </select>
+              <p className="field-hint">
+                {HARNESS_MODE_CLI[draft.provider]?.reason ||
+                  "This harness has no agent mode CLI flag."}
+              </p>
+            </>
+          )}
+        </div>
+        <div>
           <label>Binary / CLI</label>
           <input
             value={String(draft.settings[binaryKey] ?? "")}
@@ -400,20 +446,6 @@ export function ConfigEditor({
             <option value="admin_key">Admin / Analytics key</option>
           </select>
         </div>
-        {isAntigravity ? (
-          <div>
-            <label>Agent mode</label>
-            <select
-              value={String(draft.settings.mode ?? "auto")}
-              onChange={(e) => setSetting("mode", e.target.value)}
-            >
-              <option value="default">default</option>
-              <option value="accept-edits">accept-edits</option>
-              <option value="auto">auto</option>
-              <option value="plan">plan</option>
-            </select>
-          </div>
-        ) : null}
         <div>
           <label>Preferred usage source</label>
           <select
