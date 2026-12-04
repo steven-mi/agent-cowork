@@ -54,7 +54,10 @@ export function FirstRun({ onDone }: Props) {
       <div className="first-run">
         <div className="first-run-inner">
           <h1 className="brand-mark">Agent Cowork</h1>
-          <p className="lede">Looking for Claude Code, Codex, and Cursor on this machine…</p>
+          <p className="lede">
+            Looking for Claude Code, Codex, Cursor, and Antigravity on this
+            machine…
+          </p>
         </div>
       </div>
     );

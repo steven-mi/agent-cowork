@@ -71,7 +71,11 @@ export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
   }
 
   const caps = PROVIDER_CAPABILITIES[draft.provider];
-  const binaryKey = draft.provider === "cursor" ? "agentPath" : "cliPath";
+  const binaryKey =
+    draft.provider === "cursor"
+      ? "agentPath"
+      : "cliPath";
+  const isAntigravity = draft.provider === "antigravity";
 
   return (
     <div className="editor-sheet">
@@ -174,8 +178,25 @@ export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
             <option value="api_platform">OpenAI API platform</option>
             <option value="chatgpt_enterprise">ChatGPT Enterprise</option>
             <option value="cursor_team">Cursor Team / Enterprise</option>
+            <option value="gemini_enterprise">
+              Gemini Enterprise / Cloud PAYG
+            </option>
           </select>
         </div>
+        {isAntigravity ? (
+          <div>
+            <label>Agent mode</label>
+            <select
+              value={String(draft.settings.mode ?? "auto")}
+              onChange={(e) => setSetting("mode", e.target.value)}
+            >
+              <option value="default">default</option>
+              <option value="accept-edits">accept-edits</option>
+              <option value="auto">auto</option>
+              <option value="plan">plan</option>
+            </select>
+          </div>
+        ) : null}
         <div>
           <label>Preferred usage source</label>
           <select

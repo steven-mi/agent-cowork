@@ -14,7 +14,10 @@ PROVIDER_LABELS = {
     "claude-code": "Claude Code",
     "codex": "OpenAI Codex",
     "cursor": "Cursor",
+    "antigravity": "Antigravity",
 }
+
+SUPPORTED_PROVIDERS = set(PROVIDER_LABELS)
 
 
 def _now() -> str:
@@ -58,6 +61,13 @@ def default_settings(provider: str) -> dict[str, Any]:
         return {"cliPath": "claude", "allowedTools": ""}
     if provider == "codex":
         return {"cliPath": "codex", "sandbox": "workspace-write"}
+    if provider == "antigravity":
+        return {
+            "cliPath": "agy",
+            "mode": "auto",
+            "outputFormat": "stream-json",
+            "sandbox": False,
+        }
     return {"agentPath": "agent", "mode": "agent"}
 
 
@@ -193,12 +203,31 @@ def usage_stub(configuration_id: str) -> dict[str, Any]:
             "message": "Admin key stored by local CLI. Official usage client will plug in here — no scraping.",
         }
     usage = config.get("usage") or {}
+    provider = config.get("provider")
     if usage.get("vendorAccountKind") == "personal_subscription":
+        extra = ""
+        if provider == "antigravity":
+            extra = " Antigravity personal quota is via CLI `/usage` (TUI), not a public HTTP API."
         return {
             "asOf": as_of,
             "source": "deep_link_only",
             "confidence": "low",
-            "message": "Personal subscriptions usually lack a public usage API. Deep-link to the vendor dashboard; session metrics come with chat adapters.",
+            "message": (
+                "Personal subscriptions usually lack a public usage API. "
+                "Deep-link to the vendor dashboard; session metrics come with chat adapters."
+                + extra
+            ),
+        }
+    if provider == "antigravity":
+        return {
+            "asOf": as_of,
+            "source": "stub",
+            "confidence": "low",
+            "message": (
+                "Antigravity: use session stream token fields from `agy --output-format json`, "
+                "or Gemini Enterprise / Cloud PAYG billing when on those accounts. "
+                "No confirmed personal quota HTTP API."
+            ),
         }
     return {
         "asOf": as_of,

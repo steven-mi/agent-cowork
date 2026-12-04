@@ -1,4 +1,5 @@
 import type {
+  AdapterStatus,
   AgentConfiguration,
   AppState,
   CliStatus,
@@ -67,4 +68,27 @@ export const api = {
     }).then((r) => r.present),
   getUsage: (configurationId: string) =>
     request<UsageSnapshot>(`/api/usage/${encodeURIComponent(configurationId)}`),
+  adapterStatus: (provider: ProviderKind, configurationId?: string) => {
+    const q = configurationId
+      ? `?configurationId=${encodeURIComponent(configurationId)}`
+      : "";
+    return request<AdapterStatus>(
+      `/api/adapters/${encodeURIComponent(provider)}${q}`,
+    );
+  },
+  antigravityDryRun: (prompt: string, configurationId?: string) =>
+    request<{
+      ok: boolean;
+      dryRun: boolean;
+      available: boolean;
+      command: string[];
+      message: string;
+    }>("/api/adapters/antigravity/run", {
+      method: "POST",
+      body: JSON.stringify({
+        prompt,
+        configurationId,
+        dryRun: true,
+      }),
+    }),
 };

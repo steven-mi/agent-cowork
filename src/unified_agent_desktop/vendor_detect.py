@@ -134,4 +134,40 @@ def detect_vendor_configs() -> list[dict[str, Any]]:
             }
         )
 
+    antigravity_paths = [
+        home(".gemini", "antigravity-cli", "settings.json"),
+        home(".gemini", "antigravity-cli", "keybindings.json"),
+        home(".gemini", "config", "mcp_config.json"),
+        home(".gemini", "config", "hooks.json"),
+    ]
+    antigravity_found: list[str] = []
+    antigravity_preview: dict[str, Any] = {
+        "cliPath": "agy",
+        "mode": "auto",
+        "outputFormat": "stream-json",
+    }
+    for path in antigravity_paths:
+        if _exists(path):
+            antigravity_found.append(str(path))
+            if path.name == "settings.json":
+                settings = _sanitize(_read_json(path))
+                if "agentMode" in settings:
+                    antigravity_preview["mode"] = settings["agentMode"] or "default"
+                antigravity_preview.update(settings)
+    agy_cli = _which("agy")
+    if agy_cli:
+        antigravity_found.append(agy_cli)
+        antigravity_preview["cliPath"] = agy_cli
+    if antigravity_found:
+        hits.append(
+            {
+                "provider": "antigravity",
+                "label": "Antigravity",
+                "paths": antigravity_found,
+                "summary": "Found on this machine. Reuse snapshots CLI settings into an app-local profile — vendor files stay untouched.",
+                "suggestedName": "Antigravity (imported)",
+                "previewSettings": antigravity_preview,
+            }
+        )
+
     return hits
