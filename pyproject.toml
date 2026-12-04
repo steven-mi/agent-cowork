@@ -50,12 +50,20 @@ include = [
   "shared",
   "package.json",
   "package-lock.json",
+  "hatch_build.py",
+  "scripts/install.sh",
   "README.md",
   "LICENSE",
   "pyproject.toml",
 ]
 
+# Fail (or npm-build) if the packaged static UI is missing when building a wheel.
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"
+
 [tool.uv]
 package = true
 
-# Static UI is part of the package directory (run `npm run build` / `uad serve --build`).
+# Static UI lives under src/unified_agent_desktop/static (commit before release).
+# Customers: `uvx --from git+https://github.com/steven-mi/agent-cowork uad serve`
+# Maintainers: `uv run uad serve --build` or `npm run build` before packaging.
