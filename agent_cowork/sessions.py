@@ -19,9 +19,41 @@ from .store import PROVIDER_LABELS, load_state
 
 _SNIPPET_PAD = 48
 
+# System notes for harness/model switches — not real chat content.
+_SWITCH_NOTE_KINDS = frozenset({"harness_switch", "model_switch"})
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _is_switch_note(message: Any) -> bool:
+    if not isinstance(message, dict):
+        return False
+    kind = message.get("kind") or "chat"
+    return kind in _SWITCH_NOTE_KINDS
+
+
+def _chat_messages(messages: list[Any] | None) -> list[dict[str, Any]]:
+    """Messages that count as real thread content (excludes switch notes)."""
+    out: list[dict[str, Any]] = []
+    for message in messages or []:
+        if not isinstance(message, dict) or _is_switch_note(message):
+            continue
+        out.append(message)
+    return out
+
+
+def session_has_user_message(session: dict[str, Any] | None) -> bool:
+    """True once the user has sent at least one real chat message."""
+    if not session:
+        return False
+    for message in session.get("messages") or []:
+        if not isinstance(message, dict) or _is_switch_note(message):
+            continue
+        if message.get("role") == "user" and (message.get("kind") or "chat") == "chat":
+            return True
+    return False
 
 
 def _session_path(session_id: str) -> Path:
@@ -109,14 +141,23 @@ def delete_session(configuration_id: str) -> None:
 
 
 def session_message_count(configuration_id: str) -> int:
+    """Count of real chat messages (switch notes do not count).
+
+    Used by New-chat draft reuse / prune so silent harness or model switches
+    on an empty thread do not make the session look non-empty.
+    """
     session = load_session(configuration_id)
     if session is None:
         return 0
-    return len(session.get("messages") or [])
+    return len(_chat_messages(session.get("messages")))
 
 
 def list_sessions(*, include_empty: bool = True) -> list[dict[str, Any]]:
-    """Summaries for sidebar/search. Empty chats (no messages) omit when include_empty is False."""
+    """Summaries for sidebar/search.
+
+    Empty chats (no real chat messages — switch notes alone do not count) are
+    omitted when ``include_empty`` is False.
+    """
     root = sessions_dir()
     if not root.is_dir():
         return []
@@ -130,17 +171,17 @@ def list_sessions(*, include_empty: bool = True) -> list[dict[str, Any]]:
             continue
         cid = str(data.get("configurationId") or data.get("id") or path.stem)
         session = _normalize(data, cid)
-        messages = session["messages"]
-        if not include_empty and not messages:
+        chatty = _chat_messages(session["messages"])
+        if not include_empty and not chatty:
             continue
-        last = messages[-1] if messages else None
+        last = chatty[-1] if chatty else None
         summaries.append(
             {
                 "id": session["id"],
                 "configurationId": session["configurationId"],
                 "title": session.get("title") or "Chat",
                 "provider": session.get("provider"),
-                "messageCount": len(messages),
+                "messageCount": len(chatty),
                 "updatedAt": session.get("updatedAt"),
                 "createdAt": session.get("createdAt"),
                 "preview": (last or {}).get("content", "")[:120] if last else "",
@@ -173,6 +214,9 @@ def build_turn_prompt(configuration_id: str) -> str:
         role = message.get("role")
         content = str(message.get("content") or "").strip()
         if not content:
+            continue
+        # Model switches are selection-only — never inject into the harness prompt.
+        if kind == "model_switch":
             continue
         if kind == "harness_switch":
             chatty.append({"role": "system", "content": content})
@@ -275,15 +319,18 @@ def switch_harness(
     to_provider: str,
     from_provider: str | None = None,
 ) -> dict[str, Any]:
-    """Keep the same message thread; record the harness change."""
+    """Keep the same message thread; record the harness change.
+
+    On threads with no user messages yet, the switch is silent: update the
+    session provider only — do not append a “switched” system note (so New chat
+    draft reuse still treats the session as empty).
+    """
     session = ensure_session(configuration_id)
     previous = from_provider or session.get("provider")
     if previous == to_provider:
         session["provider"] = to_provider
         return save_session(session)
 
-    label_from = PROVIDER_LABELS.get(previous or "", previous or "none")
-    label_to = PROVIDER_LABELS.get(to_provider, to_provider)
     session["harnessSwitches"].append(
         {
             "fromProvider": previous,
@@ -292,6 +339,14 @@ def switch_harness(
         }
     )
     session["provider"] = to_provider
+
+    if not session_has_user_message(session):
+        # Drop any leftover switch notes so the draft stays visually empty.
+        session["messages"] = _chat_messages(session.get("messages"))
+        return save_session(session)
+
+    label_from = PROVIDER_LABELS.get(previous or "", previous or "none")
+    label_to = PROVIDER_LABELS.get(to_provider, to_provider)
     session["messages"].append(
         {
             "id": str(uuid.uuid4()),

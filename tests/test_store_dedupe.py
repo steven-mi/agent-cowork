@@ -68,6 +68,19 @@ def test_create_chat_opens_new_when_latest_has_messages(data_dir: Path) -> None:
     assert len(claude) == 2
 
 
+def test_create_chat_reuses_after_silent_harness_switch(data_dir: Path) -> None:
+    first = store.create_chat("claude-code")
+    switched = sessions.switch_harness(
+        first["id"], to_provider="codex", from_provider="claude-code"
+    )
+    assert switched["messages"] == []
+    again = store.create_chat("claude-code")
+    assert again["id"] == first["id"]
+    state = store.load_state()
+    claude = [c for c in state["configurations"] if c["provider"] == "claude-code"]
+    assert len(claude) == 1
+
+
 def test_create_chat_no_folder_does_not_reuse_project_draft(
     data_dir: Path, tmp_path: Path
 ) -> None:

@@ -5,10 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from agent_cowork.adapters.antigravity import build_command
 from agent_cowork.models import model_cli_args, normalize_model_id
-from agent_cowork import store
+from agent_cowork import sessions, store
+from agent_cowork.server import create_app
 
 
 @pytest.fixture()
@@ -79,3 +81,44 @@ def test_set_harness_model_updates_configuration(data_dir: Path) -> None:
     assert "model" not in cleared
     store.set_harness_model("claude-code", None)
     assert store.remembered_harness_model("claude-code") is None
+
+
+def test_rapid_model_switches_keep_only_latest(data_dir: Path) -> None:
+    store.set_harness_model("claude-code", "sonnet")
+    store.set_harness_model("claude-code", "opus")
+    store.set_harness_model("claude-code", "haiku")
+    assert store.remembered_harness_model("claude-code") == "haiku"
+
+
+def test_set_harness_model_api_does_not_append_session_messages(
+    data_dir: Path,
+) -> None:
+    """Model selection is in-place — never a per-switch system note in the thread."""
+    cfg = store.upsert_configuration(
+        store.create_blank_configuration("claude-code", "Chat")
+    )
+    sessions.append_message(
+        cfg["id"], role="user", content="already chatting", provider="claude-code"
+    )
+    before = sessions.load_session(cfg["id"])
+    assert before is not None
+    before_count = len(before["messages"])
+
+    client = TestClient(create_app())
+    for model in ("sonnet", "opus", "haiku"):
+        res = client.put(
+            "/api/harness-models",
+            json={
+                "provider": "claude-code",
+                "model": model,
+                "configurationId": cfg["id"],
+            },
+        )
+        assert res.status_code == 200, res.text
+        assert res.json()["model"] == model
+
+    after = sessions.load_session(cfg["id"])
+    assert after is not None
+    assert len(after["messages"]) == before_count
+    assert not any(m.get("kind") == "model_switch" for m in after["messages"])
+    assert store.remembered_harness_model("claude-code") == "haiku"

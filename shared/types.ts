@@ -489,7 +489,8 @@ export interface HarnessOverview {
 
 export type ChatRole = "user" | "assistant" | "system";
 
-export type ChatMessageKind = "chat" | "harness_switch";
+/** `model_switch` is recognized only to ignore legacy/noise notes — never inject. */
+export type ChatMessageKind = "chat" | "harness_switch" | "model_switch";
 
 export interface ChatMessage {
   id: string;
