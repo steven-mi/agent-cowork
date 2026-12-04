@@ -95,3 +95,47 @@ def test_prepare_turn_does_not_retarget_home_profile(
     providers = {c["provider"] for c in state["configurations"]}
     assert "claude-code" in providers
     assert "codex" in providers
+
+
+def test_mid_stream_harness_switch_survives_assistant_append(
+    client: TestClient, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Switch during an in-flight turn must stick after the assistant reply lands."""
+    claude = _enable("claude-code")
+    _enable("codex")
+
+    def fake_stream(provider, prompt, config=None, timeout=None):
+        # Mid-stream switch while the old harness is still producing output.
+        switched = client.post(
+            f"/api/sessions/{claude['id']}/switch-harness",
+            json={"provider": "codex", "fromProvider": "claude-code"},
+        )
+        assert switched.status_code == 200, switched.text
+        assert switched.json()["provider"] == "codex"
+        yield {"type": "delta", "text": "partial "}
+        yield {
+            "type": "done",
+            "ok": True,
+            "text": "partial from claude",
+            "adapter": {"provider": provider},
+        }
+
+    monkeypatch.setattr("agent_cowork.server.stream_adapter", fake_stream)
+
+    with client.stream(
+        "POST",
+        f"/api/sessions/{claude['id']}/turn/stream",
+        json={"content": "hello", "provider": "claude-code"},
+    ) as res:
+        assert res.status_code == 200, res.text
+        body = "".join(res.iter_text())
+
+    assert '"type": "done"' in body or '"type":"done"' in body
+    session = sessions.load_session(claude["id"])
+    assert session is not None
+    assert session["provider"] == "codex"
+    assert any(m.get("kind") == "harness_switch" for m in session["messages"])
+    assistant = next(
+        m for m in reversed(session["messages"]) if m.get("role") == "assistant"
+    )
+    assert assistant["provider"] == "claude-code"

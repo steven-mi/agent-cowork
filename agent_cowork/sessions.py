@@ -251,7 +251,10 @@ def append_message(
     elif currency:
         message["currency"] = currency.strip()
     session["messages"].append(message)
-    if provider:
+    # Active harness is owned by user turns and explicit switch_harness.
+    # Assistant replies must not undo a mid-stream harness switch (the in-flight
+    # turn still records its own provider on the message).
+    if provider and role != "assistant":
         session["provider"] = provider
     if role == "user" and (
         not session.get("title")
