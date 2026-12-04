@@ -318,4 +318,9 @@ export const api = {
     request<HarnessModelDiscovery>(
       `/api/harness-models/${encodeURIComponent(provider)}`,
     ),
+  refreshHarnessModels: (provider: ProviderKind) =>
+    request<HarnessModelDiscovery>(
+      `/api/harness-models/${encodeURIComponent(provider)}/refresh`,
+      { method: "POST" },
+    ),
 };

@@ -8,6 +8,7 @@ import type {
 } from "../../../shared/types";
 import {
   HARNESS_MODELS,
+  HARNESS_MODELS_REFRESHED_EVENT,
   PROVIDER_CAPABILITIES,
   PROVIDER_LABELS,
   normalizeHarnessModelId,
@@ -48,6 +49,8 @@ export function ConfigEditor({
   const [modelOptions, setModelOptions] = useState<HarnessModelOption[]>(
     HARNESS_MODELS[config.provider] ?? HARNESS_MODELS["claude-code"],
   );
+  const [modelRefreshing, setModelRefreshing] = useState(false);
+  const [modelNote, setModelNote] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(config);
@@ -120,11 +123,15 @@ export function ConfigEditor({
     const fallback =
       HARNESS_MODELS[draft.provider] ?? HARNESS_MODELS["claude-code"];
     setModelOptions(fallback);
+    setModelNote(null);
     void api
       .harnessModels(draft.provider)
       .then((result) => {
         if (!cancelled && result.options?.length) {
           setModelOptions(result.options);
+          if (result.cached && result.fetchedAt) {
+            setModelNote("Cached model list (refreshes daily).");
+          }
         }
       })
       .catch(() => {
@@ -134,6 +141,36 @@ export function ConfigEditor({
       cancelled = true;
     };
   }, [draft.provider]);
+
+  async function refreshModels() {
+    setModelRefreshing(true);
+    setModelNote(null);
+    const fallback =
+      HARNESS_MODELS[draft.provider] ?? HARNESS_MODELS["claude-code"];
+    try {
+      const result = await api.refreshHarnessModels(draft.provider);
+      if (result.options?.length) {
+        setModelOptions(result.options);
+      } else {
+        setModelOptions(fallback);
+      }
+      const count = result.options?.length ?? 0;
+      setModelNote(
+        result.error
+          ? `Refreshed with fallback (${result.error}).`
+          : `Refreshed ${count} models.`,
+      );
+      window.dispatchEvent(
+        new CustomEvent(HARNESS_MODELS_REFRESHED_EVENT, {
+          detail: { provider: draft.provider },
+        }),
+      );
+    } catch (err) {
+      setModelNote(err instanceof Error ? err.message : String(err));
+    } finally {
+      setModelRefreshing(false);
+    }
+  }
 
   function setSetting(key: string, value: string) {
     setDraft((d) => ({
@@ -313,6 +350,19 @@ export function ConfigEditor({
               <option value={draft.model}>{draft.model}</option>
             ) : null}
           </select>
+          <div className="settings-model-actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={modelRefreshing}
+              onClick={() => void refreshModels()}
+            >
+              {modelRefreshing ? "Refreshing…" : "Refresh models"}
+            </button>
+            {modelNote ? (
+              <span className="muted settings-model-note">{modelNote}</span>
+            ) : null}
+          </div>
         </div>
         <div>
           <label>Binary / CLI</label>

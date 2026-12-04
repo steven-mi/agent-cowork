@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   HARNESS_MODELS,
+  HARNESS_MODELS_REFRESHED_EVENT,
   normalizeHarnessModelId,
   type HarnessModelOption,
   type ProviderKind,
@@ -45,8 +46,21 @@ export function ModelPicker({
   const [options, setOptions] = useState<HarnessModelOption[]>(fallback);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+
+  useEffect(() => {
+    function onRefreshed(event: Event) {
+      const detail = (event as CustomEvent<{ provider?: ProviderKind }>).detail;
+      if (detail?.provider && detail.provider !== provider) return;
+      setReloadToken((value) => value + 1);
+    }
+    window.addEventListener(HARNESS_MODELS_REFRESHED_EVENT, onRefreshed);
+    return () => {
+      window.removeEventListener(HARNESS_MODELS_REFRESHED_EVENT, onRefreshed);
+    };
+  }, [provider]);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,7 +83,7 @@ export function ModelPicker({
     return () => {
       cancelled = true;
     };
-  }, [provider]);
+  }, [provider, reloadToken, fallback]);
 
   useEffect(() => {
     if (!open) return;

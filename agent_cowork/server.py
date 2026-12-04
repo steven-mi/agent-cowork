@@ -31,7 +31,7 @@ from .sessions import (
     search_messages,
     switch_harness,
 )
-from .model_discovery import discover_all_models, discover_models
+from .model_cache import get_all_harness_models, get_harness_models
 from .models import HARNESS_MODEL_CLI
 from .store import (
     SUPPORTED_PROVIDERS,
@@ -675,6 +675,27 @@ def create_app() -> FastAPI:
                 return cfg
         return None
 
+    def _harness_models_payload(provider: str, *, refresh: bool) -> dict[str, Any]:
+        cli = HARNESS_MODEL_CLI.get(provider) or {"flag": "--model", "wired": False}
+        result = get_harness_models(
+            provider,
+            _config_for_provider(provider),
+            refresh=refresh,
+        )
+        return {
+            "provider": provider,
+            "options": result.get("options") or [],
+            "cli": cli,
+            "selected": remembered_harness_model(provider),
+            "source": result.get("source"),
+            "query": result.get("query"),
+            "live": bool(result.get("live")),
+            "error": result.get("error"),
+            "cached": bool(result.get("cached")),
+            "fetchedAt": result.get("fetchedAt"),
+            "cacheTtlSeconds": result.get("cacheTtlSeconds"),
+        }
+
     @app.get("/api/harness-models")
     def harness_models_catalog() -> dict[str, Any]:
         state = load_state()
@@ -683,7 +704,7 @@ def create_app() -> FastAPI:
             provider = str(cfg.get("provider") or "")
             if provider and provider not in by_provider:
                 by_provider[provider] = cfg
-        discovered = discover_all_models(by_provider)
+        discovered = get_all_harness_models(by_provider, refresh=False)
         return {
             "models": discovered["models"],
             "discovery": discovered["discovery"],
@@ -695,18 +716,14 @@ def create_app() -> FastAPI:
     def harness_models_for_provider(provider: str) -> dict[str, Any]:
         if provider not in SUPPORTED_PROVIDERS:
             raise HTTPException(400, "unsupported provider")
-        cli = HARNESS_MODEL_CLI.get(provider) or {"flag": "--model", "wired": False}
-        result = discover_models(provider, _config_for_provider(provider))
-        return {
-            "provider": provider,
-            "options": result.get("options") or [],
-            "cli": cli,
-            "selected": remembered_harness_model(provider),
-            "source": result.get("source"),
-            "query": result.get("query"),
-            "live": bool(result.get("live")),
-            "error": result.get("error"),
-        }
+        return _harness_models_payload(provider, refresh=False)
+
+    @app.post("/api/harness-models/{provider}/refresh")
+    def harness_models_refresh(provider: str) -> dict[str, Any]:
+        """Bypass the daily disk cache and re-query the harness model list."""
+        if provider not in SUPPORTED_PROVIDERS:
+            raise HTTPException(400, "unsupported provider")
+        return _harness_models_payload(provider, refresh=True)
 
     @app.put("/api/harness-models")
     def harness_models_put(body: HarnessModelBody) -> dict[str, Any]:

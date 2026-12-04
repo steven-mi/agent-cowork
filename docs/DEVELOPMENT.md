@@ -53,6 +53,7 @@ uad serve
 
 - App data & encrypted secrets: `~/.agent-cowork/` (override with `UAD_DATA_DIR`)
 - Chat transcripts: `~/.agent-cowork/sessions/*.json` (same override)
+- Model catalogs (per harness, ~24h TTL): `~/.agent-cowork/model-cache/*.json`
 - If the checkout is not discoverable automatically, set `UAD_REPO_ROOT` to the repo path
 
 ## Repo layout
