@@ -52,6 +52,7 @@ from .store import (
     remembered_harness_mode,
     remembered_harness_model,
     secret_present,
+    set_harness_enabled,
     set_harness_mode,
     set_harness_model,
     set_secret,
@@ -131,6 +132,10 @@ class HarnessModeBody(BaseModel):
     configurationId: str | None = None
 
 
+class HarnessEnabledBody(BaseModel):
+    enabled: bool
+
+
 def static_dir() -> Path:
     return Path(__file__).resolve().parent / "static"
 
@@ -164,6 +169,16 @@ def create_app() -> FastAPI:
     def harnesses_overview() -> dict[str, Any]:
         """All supported harnesses with Not Configured / Deactivated / Active."""
         return harness_overview()
+
+    @app.put("/api/harnesses/{provider}/enabled")
+    def harnesses_set_enabled(provider: str, body: HarnessEnabledBody) -> dict[str, Any]:
+        """Flip Active/Deactivated for every configuration of this harness."""
+        if provider not in SUPPORTED_PROVIDERS:
+            raise HTTPException(400, "unsupported provider")
+        try:
+            return set_harness_enabled(provider, body.enabled)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     @app.get("/api/state")
     def state() -> dict[str, Any]:

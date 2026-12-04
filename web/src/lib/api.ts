@@ -50,6 +50,17 @@ export const api = {
   health: () => request<CliStatus & { dataDir?: string }>("/api/health"),
   detectVendors: () => request<VendorDetectionHit[]>("/api/vendors/detect"),
   harnessOverview: () => request<HarnessOverview>("/api/harnesses"),
+  setHarnessEnabled: (provider: ProviderKind, enabled: boolean) =>
+    request<{
+      ok: boolean;
+      provider: ProviderKind;
+      enabled: boolean;
+      configuration: AgentConfiguration | null;
+      state: AppState;
+    }>(`/api/harnesses/${encodeURIComponent(provider)}/enabled`, {
+      method: "PUT",
+      body: JSON.stringify({ enabled }),
+    }),
   getState: () => request<AppState>("/api/state"),
   dataDir: () => request<{ path: string }>("/api/data-dir"),
   completeFirstRun: (reuseProviderIds: string[]) =>
