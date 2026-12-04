@@ -1,8 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Agent Cowork">
-  <rect width="64" height="64" rx="14" fill="#10141b"/>
-  <g transform="scale(2)">
-    <path d="M7.5 24.25 L13.75 7.75 L20 24.25" stroke="#7b8da3" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M10.15 18.35 H17.35" stroke="#7b8da3" stroke-width="2.6" stroke-linecap="round"/>
-    <path d="M24.6 9.55 C20.15 7.55 15.15 9.45 15.15 16 C15.15 22.55 20.15 24.45 24.6 22.45" stroke="#4aa3f0" stroke-width="2.6" stroke-linecap="round"/>
-  </g>
+  <rect width="64" height="64" rx="14" fill="#1c202c"/>
+  <!-- Paired bars — cool-blue Apple-minimal (concept A) -->
+  <path d="M32.60 12.16L18.74 32.25L26.54 47.77" stroke="#9cc2f6" stroke-width="11.79" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M45.26 12.16L32.23 32.08L45.14 51.84" stroke="#79b3f3" stroke-width="11.79" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
