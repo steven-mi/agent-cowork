@@ -10,13 +10,11 @@ A CLI (`uad` / `agent-cowork`) that serves a browser UI for **Claude Code**, **O
 
 ## Demo
 
-Sidebar, search (Ctrl+K), project folder picker, and harness switching:
+One desk for every harness — switch for price and power without leaving the thread.
 
-https://github.com/steven-mi/agent-cowork/blob/main/docs/demo.mp4
+![Agent Cowork — one desk for every harness](docs/demo.gif)
 
-<video src="docs/demo.mp4" controls width="720" title="Agent Cowork UI demo"></video>
-
-[Watch the demo video](docs/demo.mp4)
+[Full demo (MP4)](docs/demo.mp4)
 
 ## Recommended setup
 
