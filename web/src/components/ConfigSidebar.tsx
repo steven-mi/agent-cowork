@@ -60,6 +60,8 @@ interface Props {
   /** Clear selection and show the no-harness empty state (New with none Active). */
   onNeedHarness?: () => void;
   onJumpToMessage?: (configurationId: string, messageId: string) => void;
+  /** Navigate to chat home (`/chat`) — logo / brand click. */
+  onHome?: () => void;
 }
 
 interface ProjectGroup {
@@ -204,6 +206,7 @@ export function ConfigSidebar({
   onOpenUsage,
   onNeedHarness,
   onJumpToMessage,
+  onHome,
 }: Props) {
   const unread = unreadChatIds ?? EMPTY_UNREAD;
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
@@ -385,12 +388,35 @@ export function ConfigSidebar({
         <button
           type="button"
           className="sidebar-rail-btn"
-          aria-label="Show navigation"
-          title="Show navigation"
-          onClick={onToggleCollapsed}
+          aria-label="Home"
+          title="Home"
+          onClick={onHome}
         >
           <LogoMark size={18} className="sidebar-brand-mark" />
         </button>
+        {onToggleCollapsed ? (
+          <button
+            type="button"
+            className="sidebar-rail-btn"
+            aria-label="Show navigation"
+            title="Show navigation"
+            onClick={onToggleCollapsed}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        ) : null}
         <button
           type="button"
           className="sidebar-rail-btn"
@@ -498,8 +524,16 @@ export function ConfigSidebar({
     <aside className="sidebar">
       <div className="sidebar-top">
         <h1 className="sidebar-brand">
-          <LogoMark size={18} className="sidebar-brand-mark" />
-          <span>Agent Cowork</span>
+          <button
+            type="button"
+            className="sidebar-brand-btn"
+            aria-label="Home"
+            title="Home"
+            onClick={onHome}
+          >
+            <LogoMark size={18} className="sidebar-brand-mark" />
+            <span>Agent Cowork</span>
+          </button>
         </h1>
         {onToggleCollapsed ? (
           <button
