@@ -370,6 +370,40 @@ code {
   color: var(--muted);
 }
 
+.session-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+
+.session-section-heading .session-section-label {
+  margin: 0;
+}
+
+.session-section-toggle {
+  border: none;
+  background: transparent;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+
+.session-section-toggle:hover {
+  background: var(--fill);
+  color: var(--ink-soft);
+}
+
+.session-section-toggle[aria-pressed="true"] {
+  color: var(--accent-ink);
+}
+
 .session-item-row {
   display: flex;
   align-items: baseline;
@@ -433,14 +467,17 @@ code {
 }
 
 .project-sections {
-  margin-top: 14px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.project-sections-heading {
-  margin-top: 4px;
+.project-sections-first {
+  margin-bottom: 0;
+}
+
+.recent-section-after-projects {
+  margin-top: 14px;
 }
 
 .project-section {

@@ -46,6 +46,7 @@ interface ProjectGroup {
 }
 
 const PROJECTS_COLLAPSE_KEY = "uad.collapsedProjects";
+const PROJECTS_HIDDEN_KEY = "uad.hideProjects";
 
 function recentFirst(configs: AgentConfiguration[]): AgentConfiguration[] {
   return [...configs].sort((a, b) => {
@@ -117,6 +118,14 @@ function loadCollapsedProjects(): Set<string> {
   }
 }
 
+function loadProjectsHidden(): boolean {
+  try {
+    return localStorage.getItem(PROJECTS_HIDDEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function groupByProject(configs: AgentConfiguration[]): ProjectGroup[] {
   const map = new Map<string, AgentConfiguration[]>();
   for (const c of configs) {
@@ -165,6 +174,7 @@ export function ConfigSidebar({
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(() =>
     loadCollapsedProjects(),
   );
+  const [projectsHidden, setProjectsHidden] = useState(() => loadProjectsHidden());
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -240,6 +250,18 @@ export function ConfigSidebar({
           PROJECTS_COLLAPSE_KEY,
           JSON.stringify([...next]),
         );
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }
+
+  function toggleProjectsHidden() {
+    setProjectsHidden((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(PROJECTS_HIDDEN_KEY, next ? "1" : "0");
       } catch {
         /* ignore */
       }
@@ -324,69 +346,96 @@ export function ConfigSidebar({
       </div>
 
       <div className="session-list">
-        <h2 className="session-section-label">Recent</h2>
-        {history.length === 0 ? (
-          <p className="empty">No chats yet. Press New to start.</p>
-        ) : (
-          history.map((c) => (
-            <SessionRow
-              key={`recent-${c.id}`}
-              config={c}
-              active={selectedId === c.id && !settingsOpen}
-              deleting={deletingId === c.id}
-              onSelect={() => selectChat(c.id)}
-              onDelete={() => void deleteChat(c.id, c.name)}
-            />
-          ))
-        )}
-
         {projectGroups.length > 0 ? (
-          <div className="project-sections">
-            <h2 className="session-section-label project-sections-heading">
-              Projects
-            </h2>
-            {projectGroups.map((group) => {
-              const collapsed = collapsedProjects.has(group.path);
-              return (
-                <div key={group.path} className="project-section">
-                  <button
-                    type="button"
-                    className="project-section-toggle"
-                    aria-expanded={!collapsed}
-                    title={group.path}
-                    onClick={() => toggleProject(group.path)}
-                  >
-                    <span className={`project-caret ${collapsed ? "" : "open"}`} aria-hidden>
-                      ▸
-                    </span>
-                    <span className="project-section-copy">
-                      <span className="project-section-name">{group.label}</span>
-                      <span className="project-section-path">
-                        {group.displayPath}
-                      </span>
-                    </span>
-                    <span className="project-section-count">
-                      {group.configs.length}
-                    </span>
-                  </button>
-                  {!collapsed
-                    ? group.configs.map((c) => (
-                        <SessionRow
-                          key={`project-${group.path}-${c.id}`}
-                          config={c}
-                          active={selectedId === c.id && !settingsOpen}
-                          deleting={deletingId === c.id}
-                          onSelect={() => selectChat(c.id)}
-                          onDelete={() => void deleteChat(c.id, c.name)}
-                          nested
-                        />
-                      ))
-                    : null}
-                </div>
-              );
-            })}
+          <div className="project-sections project-sections-first">
+            <div className="session-section-heading">
+              <h2 className="session-section-label">Projects</h2>
+              <button
+                type="button"
+                className="session-section-toggle"
+                aria-pressed={projectsHidden}
+                aria-controls="sidebar-projects"
+                title={
+                  projectsHidden
+                    ? "Show projects"
+                    : "Hide projects — jump to Recent"
+                }
+                onClick={toggleProjectsHidden}
+              >
+                {projectsHidden ? "Show" : "Hide"}
+              </button>
+            </div>
+            {!projectsHidden ? (
+              <div id="sidebar-projects">
+                {projectGroups.map((group) => {
+                  const collapsed = collapsedProjects.has(group.path);
+                  return (
+                    <div key={group.path} className="project-section">
+                      <button
+                        type="button"
+                        className="project-section-toggle"
+                        aria-expanded={!collapsed}
+                        title={group.path}
+                        onClick={() => toggleProject(group.path)}
+                      >
+                        <span
+                          className={`project-caret ${collapsed ? "" : "open"}`}
+                          aria-hidden
+                        >
+                          ▸
+                        </span>
+                        <span className="project-section-copy">
+                          <span className="project-section-name">
+                            {group.label}
+                          </span>
+                          <span className="project-section-path">
+                            {group.displayPath}
+                          </span>
+                        </span>
+                        <span className="project-section-count">
+                          {group.configs.length}
+                        </span>
+                      </button>
+                      {!collapsed
+                        ? group.configs.map((c) => (
+                            <SessionRow
+                              key={`project-${group.path}-${c.id}`}
+                              config={c}
+                              active={selectedId === c.id && !settingsOpen}
+                              deleting={deletingId === c.id}
+                              onSelect={() => selectChat(c.id)}
+                              onDelete={() => void deleteChat(c.id, c.name)}
+                              nested
+                            />
+                          ))
+                        : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         ) : null}
+
+        <div
+          className={`recent-section${projectGroups.length > 0 ? " recent-section-after-projects" : ""}`}
+        >
+          <h2 className="session-section-label">Recent</h2>
+          {history.length === 0 ? (
+            <p className="empty">No chats yet. Press New to start.</p>
+          ) : (
+            history.map((c) => (
+              <SessionRow
+                key={`recent-${c.id}`}
+                config={c}
+                active={selectedId === c.id && !settingsOpen}
+                deleting={deletingId === c.id}
+                onSelect={() => selectChat(c.id)}
+                onDelete={() => void deleteChat(c.id, c.name)}
+              />
+            ))
+          )}
+        </div>
       </div>
 
       <div className="sidebar-foot">
