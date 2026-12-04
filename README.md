@@ -4,6 +4,56 @@ Local **CLI** (`uad`) that serves a **browser UI** and bridges **Claude Code**, 
 
 Not Electron. Not a remote-only web app for v1.
 
+## Run (production — one command)
+
+Requires [uv](https://docs.astral.sh/uv/) (installs Python deps automatically). **No separate npm step** — the UI is built into the package.
+
+**macOS / Linux** (if you already have uv):
+
+```bash
+uvx --from git+https://github.com/steven-mi/agent-cowork uad serve
+```
+
+Opens **http://127.0.0.1:8787**. Useful flags: `--no-open`, `--port 8787`, `--host 127.0.0.1`.
+
+Install uv first if needed, then the same command:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source "$HOME/.local/bin/env"
+uvx --from git+https://github.com/steven-mi/agent-cowork uad serve
+```
+
+Or a single curl that installs uv (when missing) and starts the app:
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/steven-mi/agent-cowork/main/scripts/install.sh | sh
+```
+
+**Windows** (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+uvx --from git+https://github.com/steven-mi/agent-cowork uad serve
+```
+
+### Persist the CLI on your PATH
+
+```bash
+uv tool install git+https://github.com/steven-mi/agent-cowork
+uad serve
+# same entrypoint:
+agent-cowork serve
+```
+
+### After PyPI publish
+
+```bash
+uvx --from agent-cowork uad serve
+# or
+uvx agent-cowork serve
+```
+
 ## Package name
 
 | | |
@@ -12,7 +62,7 @@ Not Electron. Not a remote-only web app for v1.
 | **Import** | `unified_agent_desktop` |
 | **Console scripts** | `uad`, `agent-cowork` |
 
-## Quick start (uv)
+## Develop from source (uv)
 
 Requires [uv](https://docs.astral.sh/uv/) and Node.js (for the React UI).
 
@@ -32,7 +82,7 @@ uv run uad dev                  # UI http://127.0.0.1:5173  ·  API :8787
 
 Useful flags: `--port`, `--ui-port`, `--no-open`.
 
-### Production (packaged static UI)
+### Production from a checkout
 
 Builds the frontend if needed, then serves API + static assets:
 
@@ -84,6 +134,8 @@ uv build                        # dist/*.whl and dist/*.tar.gz
 uv publish --publish-url https://test.pypi.org/legacy/   # TestPyPI
 uv publish                                                   # PyPI (needs token)
 ```
+
+The hatch build hook fails the wheel build if static UI assets are missing (and will run `npm install && npm run build` when Node is available). Commit `src/unified_agent_desktop/static/**` so `uvx --from git+…` customers never need npm.
 
 Do **not** commit `.pypirc` or tokens. Create an API token at  
 https://pypi.org/manage/account/token/ (or TestPyPI). Use username `__token__`.
