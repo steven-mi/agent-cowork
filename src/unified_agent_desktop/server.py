@@ -22,7 +22,8 @@ from .sessions import (
     search_messages,
     switch_harness,
 )
-from .models import HARNESS_MODEL_CLI, HARNESS_MODELS, models_for_provider
+from .model_discovery import discover_all_models, discover_models
+from .models import HARNESS_MODEL_CLI
 from .store import (
     SUPPORTED_PROVIDERS,
     apply_model_to_configuration,
@@ -363,11 +364,25 @@ def create_app() -> FastAPI:
             upsert_configuration(next_cfg)
         return session
 
+    def _config_for_provider(provider: str) -> dict[str, Any] | None:
+        state = load_state()
+        for cfg in state.get("configurations") or []:
+            if cfg.get("provider") == provider:
+                return cfg
+        return None
+
     @app.get("/api/harness-models")
     def harness_models_catalog() -> dict[str, Any]:
         state = load_state()
+        by_provider: dict[str, dict[str, Any]] = {}
+        for cfg in state.get("configurations") or []:
+            provider = str(cfg.get("provider") or "")
+            if provider and provider not in by_provider:
+                by_provider[provider] = cfg
+        discovered = discover_all_models(by_provider)
         return {
-            "models": HARNESS_MODELS,
+            "models": discovered["models"],
+            "discovery": discovered["discovery"],
             "cli": HARNESS_MODEL_CLI,
             "harnessModels": (state.get("meta") or {}).get("harnessModels") or {},
         }
@@ -377,11 +392,16 @@ def create_app() -> FastAPI:
         if provider not in SUPPORTED_PROVIDERS:
             raise HTTPException(400, "unsupported provider")
         cli = HARNESS_MODEL_CLI.get(provider) or {"flag": "--model", "wired": False}
+        result = discover_models(provider, _config_for_provider(provider))
         return {
             "provider": provider,
-            "options": models_for_provider(provider),
+            "options": result.get("options") or [],
             "cli": cli,
             "selected": remembered_harness_model(provider),
+            "source": result.get("source"),
+            "query": result.get("query"),
+            "live": bool(result.get("live")),
+            "error": result.get("error"),
         }
 
     @app.put("/api/harness-models")
