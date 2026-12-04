@@ -531,6 +531,11 @@ export interface ChatSession {
     toProvider: ProviderKind | string;
     at: string;
   }>;
+  /**
+   * Per-provider native CLI conversation / session ids (e.g. Antigravity
+   * ``--conversation``). Cleared on harness switch.
+   */
+  harnessConversations?: Partial<Record<ProviderKind | string, string>>;
 }
 
 export interface ChatSessionSummary {

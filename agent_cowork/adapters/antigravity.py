@@ -29,13 +29,30 @@ def resolve_binary(config: dict[str, Any] | None = None) -> str | None:
     )
 
 
+def _conversation_id(config: dict[str, Any] | None) -> str | None:
+    """CLI conversation id for ``--conversation`` resume, if present."""
+    cfg = config or {}
+    settings = cfg.get("settings") or {}
+    for raw in (cfg.get("conversationId"), settings.get("conversationId")):
+        value = str(raw or "").strip()
+        if value:
+            return value
+    return None
+
+
 def build_command(
     prompt: str,
     *,
     config: dict[str, Any] | None = None,
     output_format: str | None = None,
 ) -> list[str]:
-    """Build `agy -p … --output-format stream-json` (+ optional flags from config)."""
+    """Build `agy -p … --output-format stream-json` (+ optional flags from config).
+
+    When ``config.conversationId`` (or ``settings.conversationId``) is set, append
+    ``--conversation <id>`` so later turns resume the same Antigravity session
+    instead of cold-starting. Callers should then pass only the latest user
+    message as ``prompt`` (not a history-injected transcript).
+    """
     cfg = config or {}
     settings = cfg.get("settings") or {}
     binary = resolve_binary(cfg) or str(settings.get("cliPath") or DEFAULT_BINARY)
@@ -58,6 +75,13 @@ def build_command(
     # that would need approval, which is what we want for chat-only.
     if settings.get("dangerouslySkipPermissions") and not conversation_only:
         cmd.append("--dangerously-skip-permissions")
+
+    # Resume a prior headless conversation when we have its id from a previous
+    # turn (emitted on init/result as conversation_id). Prefer --conversation
+    # over --continue so parallel chats in the same cwd stay isolated.
+    conversation_id = _conversation_id(cfg)
+    if conversation_id:
+        cmd.extend(["--conversation", conversation_id])
 
     return cmd
 
@@ -136,7 +160,10 @@ def run_oneshot(
                         text = value.strip()
                         break
     ok = spawned.get("returncode") == 0 and bool(text)
-    return {
+    conversation_id = None
+    if isinstance(payload, dict):
+        conversation_id = str(payload.get("conversation_id") or "").strip() or None
+    out: dict[str, Any] = {
         "ok": ok,
         "returncode": spawned.get("returncode"),
         "command": cmd,
@@ -147,6 +174,9 @@ def run_oneshot(
         "error": None if ok else (spawned.get("error") or stderr or "agy returned no text"),
         "provider": "antigravity",
     }
+    if conversation_id:
+        out["conversationId"] = conversation_id
+    return out
 
 
 class AntigravityHarness(Harness):

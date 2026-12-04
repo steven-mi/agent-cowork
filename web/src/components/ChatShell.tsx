@@ -323,7 +323,7 @@ export function ChatShell({
     setSendingId(chatId);
     onWorkingChange?.(chatId, true);
     setError(null);
-    setStreamStatus("Starting…");
+    setStreamStatus("Working…");
     setStreamDraft("");
     setStreamThinking("");
     setThinkingOpen(true);

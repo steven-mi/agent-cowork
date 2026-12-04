@@ -24,9 +24,11 @@ from .sessions import (
     build_turn_prompt,
     delete_session,
     ensure_session,
+    harness_conversation_id,
     list_sessions,
     load_session,
     search_messages,
+    set_harness_conversation_id,
     switch_harness,
 )
 from .model_cache import get_all_harness_models, get_harness_models
@@ -477,6 +479,28 @@ def create_app() -> FastAPI:
         adapter_config = effective_adapter_config(config, provider, state=state)
         return config, adapter_config, provider, content
 
+    def _with_harness_resume(
+        configuration_id: str, provider: str, adapter_config: dict[str, Any]
+    ) -> tuple[dict[str, Any], str | None]:
+        """Attach a stored CLI conversation id when this harness supports resume."""
+        # Antigravity headless: ``--conversation <id>`` resumes the vendor session.
+        # Other harnesses still rely on history injection only (for now).
+        if provider != "antigravity":
+            return adapter_config, None
+        conversation_id = harness_conversation_id(configuration_id, provider)
+        if not conversation_id:
+            return adapter_config, None
+        next_cfg = dict(adapter_config)
+        next_cfg["conversationId"] = conversation_id
+        return next_cfg, conversation_id
+
+    def _persist_harness_conversation(
+        configuration_id: str, provider: str, result: dict[str, Any] | None
+    ) -> None:
+        conversation_id = str((result or {}).get("conversationId") or "").strip()
+        if conversation_id and provider == "antigravity":
+            set_harness_conversation_id(configuration_id, provider, conversation_id)
+
     @app.post("/api/sessions/{configuration_id}/turn")
     def sessions_turn(configuration_id: str, body: SessionTurnBody) -> dict[str, Any]:
         """Persist the user message, run the Active harness CLI, persist the reply."""
@@ -499,6 +523,9 @@ def create_app() -> FastAPI:
             next_cfg["name"] = title
             config = upsert_configuration(next_cfg)
 
+        adapter_config, resume_id = _with_harness_resume(
+            configuration_id, str(provider), adapter_config
+        )
         status = get_adapter_status(str(provider), adapter_config)
         if not status.get("available"):
             session = append_message(
@@ -518,8 +545,14 @@ def create_app() -> FastAPI:
                 "error": status.get("message"),
             }
 
-        prompt = build_turn_prompt(configuration_id) or content
+        # Native resume: send only the latest user text. Otherwise inject history.
+        prompt = (
+            content
+            if resume_id
+            else (build_turn_prompt(configuration_id) or content)
+        )
         result = run_adapter(str(provider), prompt, config=adapter_config)
+        _persist_harness_conversation(configuration_id, str(provider), result)
         reply = (result.get("text") or "").strip()
         if not reply:
             reply = (
@@ -596,16 +629,24 @@ def create_app() -> FastAPI:
                     "provider": provider,
                 }
             )
-            prompt = build_turn_prompt(configuration_id) or content
+            turn_config, resume_id = _with_harness_resume(
+                configuration_id, str(provider), adapter_config
+            )
+            prompt = (
+                content
+                if resume_id
+                else (build_turn_prompt(configuration_id) or content)
+            )
             final: dict[str, Any] | None = None
             for event in stream_adapter(
-                str(provider), prompt, config=adapter_config
+                str(provider), prompt, config=turn_config
             ):
                 if event.get("type") == "done":
                     final = event
                     continue
                 yield emit(event)
 
+            _persist_harness_conversation(configuration_id, str(provider), final)
             reply = ((final or {}).get("text") or "").strip()
             if not reply:
                 reply = (

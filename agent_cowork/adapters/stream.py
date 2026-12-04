@@ -194,13 +194,30 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
     if event_name == "init":
         init = payload.get("init") if isinstance(payload.get("init"), dict) else {}
         model = str(init.get("model") or "").strip()
-        detail = f"Starting {model}…" if model else "Starting Antigravity…"
-        return [{"type": "status", "phase": "starting", "detail": detail}]
+        # Avoid "Starting …" — headless turns often resume an existing
+        # conversation; cold-start wording made every turn look brand new.
+        detail = model if model else "Antigravity"
+        events = [{"type": "status", "phase": "starting", "detail": detail}]
+        conversation_id = str(
+            payload.get("conversation_id")
+            or init.get("conversation_id")
+            or ""
+        ).strip()
+        if conversation_id:
+            events.append(
+                {"type": "conversation", "conversationId": conversation_id}
+            )
+        return events
     if event_name == "step_update" and isinstance(payload.get("step_update"), dict):
         step = payload["step_update"]
         step_type = str(step.get("step_type") or "").lower()
         state = str(step.get("state") or "").upper()
         text_delta = step.get("text_delta")
+        conversation_id = str(step.get("conversation_id") or "").strip()
+        if conversation_id:
+            events.append(
+                {"type": "conversation", "conversationId": conversation_id}
+            )
         if isinstance(text_delta, str) and text_delta:
             if any(tok in step_type for tok in ("thinking", "reason", "thought")):
                 events.append({"type": "thinking", "text": text_delta})
@@ -213,6 +230,13 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
         return events
     if event_name == "result" and isinstance(payload.get("result"), dict):
         result = payload["result"]
+        conversation_id = str(
+            result.get("conversation_id") or payload.get("conversation_id") or ""
+        ).strip()
+        if conversation_id:
+            events.append(
+                {"type": "conversation", "conversationId": conversation_id}
+            )
         response = result.get("response") or result.get("text") or result.get("content")
         if isinstance(response, str) and response.strip():
             events.append(

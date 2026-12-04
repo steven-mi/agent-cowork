@@ -43,6 +43,23 @@ def test_antigravity_build_command_includes_model() -> None:
     assert cmd[:4] == ["agy", "-p", "hello", "--output-format"]
     assert "--model" in cmd
     assert cmd[cmd.index("--model") + 1] == "gemini-4-hydrogen-medium"
+    assert "--conversation" not in cmd
+
+
+def test_antigravity_build_command_resumes_conversation() -> None:
+    cmd = build_command(
+        "follow up",
+        config={
+            "conversationId": "055a398f-db14-4c5f-abbb-1bf03f8120a7",
+            "settings": {"cliPath": "agy"},
+        },
+    )
+    assert "--conversation" in cmd
+    assert (
+        cmd[cmd.index("--conversation") + 1]
+        == "055a398f-db14-4c5f-abbb-1bf03f8120a7"
+    )
+    assert "--continue" not in cmd
 
 
 def test_antigravity_build_command_omits_default_model() -> None:
