@@ -15,6 +15,10 @@ export type UsagePreferredSource =
   | "session_stream"
   | "deep_link";
 
+/**
+ * Legacy capability hint for usage APIs. Not shown in Settings anymore —
+ * inferred from authMode + Admin key. Kept on disk for older profiles.
+ */
 export type VendorAccountKind =
   | "console_org"
   | "api_platform"
@@ -41,6 +45,10 @@ export interface AgentConfiguration {
   name: string;
   provider: ProviderKind;
   enabled: boolean;
+  /**
+   * Project folder for harness cwd. Absent / empty = No folder mode
+   * (conversation-only; never inherits the `uad serve` process cwd).
+   */
   workspacePath?: string;
   model?: string;
   authMode: AuthMode;
@@ -84,7 +92,10 @@ export interface CliStatus {
 export interface AppMeta {
   firstRunCompleted: boolean;
   reusedProviders: ProviderKind[];
-  /** Active project folder applied to newly created sessions. */
+  /**
+   * Active project folder for new sessions. null/absent = No folder
+   * (conversation-only), not the serve process cwd.
+   */
   activeWorkspacePath?: string | null;
   /** Last-picked model id per harness (applied on switch / new chat). */
   harnessModels?: Partial<Record<ProviderKind, string>>;

@@ -6,10 +6,15 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+# Stable empty directory for conversation-only runs. Harnesses that require a
+# cwd must not inherit the `uad serve` process directory.
+_NO_FOLDER_DIRNAME = "agent-cowork-nofolder"
 
 
 def _basename_ok(name: str, accept_basenames: tuple[str, ...] | None) -> bool:
@@ -57,12 +62,38 @@ def resolve_binary(
     return None
 
 
-def workspace_cwd(config: dict[str, Any] | None) -> str | None:
+def is_conversation_only(config: dict[str, Any] | None) -> bool:
+    """True when no project folder is set (explicit no-folder / chat-only mode)."""
     raw = (config or {}).get("workspacePath")
-    if not raw:
+    return not (raw and str(raw).strip())
+
+
+def conversation_only_cwd() -> str:
+    """Disposable empty directory used when no project folder is selected."""
+    root = Path(tempfile.gettempdir()) / _NO_FOLDER_DIRNAME
+    root.mkdir(parents=True, exist_ok=True)
+    return str(root)
+
+
+def workspace_cwd(config: dict[str, Any] | None) -> str | None:
+    """Return the configured project folder, or None for no-folder mode.
+
+    None means conversation-only — callers must not treat this as "inherit
+    process cwd". Use ``resolve_run_cwd`` when spawning a harness.
+    """
+    raw = (config or {}).get("workspacePath")
+    if not raw or not str(raw).strip():
         return None
     path = Path(str(raw)).expanduser()
     return str(path) if path.is_dir() else None
+
+
+def resolve_run_cwd(config: dict[str, Any] | None) -> str:
+    """Cwd for a harness spawn: project folder, else empty no-folder temp dir."""
+    cwd = workspace_cwd(config)
+    if cwd:
+        return cwd
+    return conversation_only_cwd()
 
 
 def run_command(

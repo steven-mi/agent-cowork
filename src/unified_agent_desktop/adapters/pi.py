@@ -5,7 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from .cli_model import append_model_flag
-from .spawn import extract_text_payload, resolve_binary, run_command, workspace_cwd
+from .spawn import (
+    extract_text_payload,
+    is_conversation_only,
+    resolve_binary,
+    resolve_run_cwd,
+    run_command,
+)
 
 DEFAULT_BINARY = "pi"
 
@@ -28,6 +34,8 @@ def build_command(
     binary = resolve_binary_for(cfg) or str(settings.get("cliPath") or DEFAULT_BINARY)
     cmd: list[str] = [binary, "--print"]
     cmd = append_model_flag(cmd, cfg)
+    if is_conversation_only(cfg):
+        cmd.append("--no-tools")
     cmd.append(prompt)
     return cmd
 
@@ -73,7 +81,7 @@ def run_oneshot(
             "text": "",
         }
     cmd = build_command(prompt, config=config)
-    result = run_command(cmd, cwd=workspace_cwd(config), timeout=timeout)
+    result = run_command(cmd, cwd=resolve_run_cwd(config), timeout=timeout)
     text = extract_text_payload(result.get("text") or "")
     return {
         **result,

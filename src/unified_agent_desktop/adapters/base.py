@@ -14,7 +14,12 @@ from .cursor import adapter_status as cursor_adapter_status
 from .cursor import run_oneshot as cursor_run
 from .pi import adapter_status as pi_adapter_status
 from .pi import run_oneshot as pi_run
-from .spawn import extract_text_payload, run_command, run_command_streaming, workspace_cwd
+from .spawn import (
+    extract_text_payload,
+    resolve_run_cwd,
+    run_command,
+    run_command_streaming,
+)
 from .stream import parse_stream_line
 
 AdapterStatus = dict[str, Any]
@@ -176,7 +181,7 @@ def stream_adapter(
 
     if use_stream_json:
         for event in run_command_streaming(
-            cmd, cwd=workspace_cwd(config), timeout=timeout
+            cmd, cwd=resolve_run_cwd(config), timeout=timeout
         ):
             if event.get("type") == "line":
                 line = str(event.get("text") or "")
@@ -243,7 +248,7 @@ def stream_adapter(
         "detail": "Waiting for harness reply…",
         "provider": provider,
     }
-    result = run_command(cmd, cwd=workspace_cwd(config), timeout=timeout)
+    result = run_command(cmd, cwd=resolve_run_cwd(config), timeout=timeout)
     text = extract_text_payload(
         str(result.get("stdout") or result.get("text") or "")
     )

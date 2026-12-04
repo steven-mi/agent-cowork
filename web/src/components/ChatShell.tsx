@@ -80,6 +80,12 @@ export function ChatShell({
         if (!cancelled) {
           setSession(next);
           setError(null);
+          // Drive chips from the session's active harness (may differ from
+          // the chat's home profile after a switch).
+          const sessionProvider = next.provider as ProviderKind | null | undefined;
+          if (sessionProvider && enabledProviders.includes(sessionProvider)) {
+            onHarnessChange(sessionProvider);
+          }
         }
       })
       .catch((err) => {
@@ -111,13 +117,16 @@ export function ChatShell({
   const harnesses: ProviderKind[] = [...enabledProviders];
   const activeProvider: ProviderKind | null = (() => {
     if (harnesses.length === 0) return null;
-    if (config && harnesses.includes(config.provider)) return config.provider;
+    const sessionProvider = session?.provider as ProviderKind | null | undefined;
+    if (sessionProvider && harnesses.includes(sessionProvider)) {
+      return sessionProvider;
+    }
     if (harness && harnesses.includes(harness)) return harness;
+    if (config && harnesses.includes(config.provider)) return config.provider;
     return harnesses[0] ?? null;
   })();
   const activeModel = normalizeHarnessModelId(
-    config?.model ??
-      (activeProvider ? harnessModels[activeProvider] : undefined),
+    activeProvider ? harnessModels[activeProvider] : undefined,
   );
 
   async function selectHarness(provider: ProviderKind) {
@@ -245,6 +254,8 @@ export function ChatShell({
   }
 
   async function applyWorkspaceToSession(path: string | null) {
+    // Persist active default + this chat. null = explicit No folder mode.
+    await api.setWorkspace(path);
     if (config) {
       const next: AgentConfiguration = { ...config };
       if (path) next.workspacePath = path;
@@ -297,6 +308,8 @@ export function ChatShell({
             <p className="workspace-path" title={config.workspacePath}>
               {formatWorkspacePath(config.workspacePath)}
             </p>
+          ) : config ? (
+            <p className="workspace-path">No folder · conversation only</p>
           ) : null}
         </div>
         <div className="session-budget" aria-label="Session budget">

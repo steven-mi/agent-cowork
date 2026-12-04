@@ -5,7 +5,6 @@ import type {
   AuthMode,
   ExecutionBackend,
   UsagePreferredSource,
-  VendorAccountKind,
 } from "../../../shared/types";
 import {
   HARNESS_MODELS,
@@ -184,7 +183,7 @@ export function ConfigEditor({
                 workspacePath: e.target.value || undefined,
               })
             }
-            placeholder="/path/to/project"
+            placeholder="Empty = No folder (conversation only)"
           />
         </div>
         <div>
@@ -246,31 +245,6 @@ export function ConfigEditor({
             <option value="subscription_login">Subscription login (CLI)</option>
             <option value="api_key">API key</option>
             <option value="admin_key">Admin / Analytics key</option>
-          </select>
-        </div>
-        <div>
-          <label>Vendor account kind</label>
-          <select
-            value={draft.usage.vendorAccountKind}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                usage: {
-                  ...draft.usage,
-                  vendorAccountKind: e.target.value as VendorAccountKind,
-                },
-              })
-            }
-          >
-            <option value="unknown">Unknown</option>
-            <option value="personal_subscription">Personal subscription</option>
-            <option value="console_org">Anthropic Console org</option>
-            <option value="api_platform">OpenAI API platform</option>
-            <option value="chatgpt_enterprise">ChatGPT Enterprise</option>
-            <option value="cursor_team">Cursor Team / Enterprise</option>
-            <option value="gemini_enterprise">
-              Gemini Enterprise / Cloud PAYG
-            </option>
           </select>
         </div>
         {isAntigravity ? (

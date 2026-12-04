@@ -7,7 +7,13 @@ from functools import lru_cache
 from typing import Any
 
 from .cli_model import append_model_flag
-from .spawn import extract_text_payload, resolve_binary, run_command, workspace_cwd
+from .spawn import (
+    extract_text_payload,
+    is_conversation_only,
+    resolve_binary,
+    resolve_run_cwd,
+    run_command,
+)
 
 # Prefer cursor-agent: bare `agent` collides with unrelated tools.
 DEFAULT_BINARIES = ("cursor-agent", "agent")
@@ -86,10 +92,17 @@ def build_command(
         cmd.extend(["--output-format", fmt])
     cmd = append_model_flag(cmd, cfg)
 
-    # Auto-approve tool use when the installed CLI supports it.
-    if settings.get("force", True) and (
+    conversation_only = is_conversation_only(cfg)
+    if conversation_only:
+        # Ask + sandbox against empty temp workspace; never --force.
+        if _supports(binary, "--mode"):
+            cmd.extend(["--mode", "ask"])
+        if _supports(binary, "--sandbox"):
+            cmd.extend(["--sandbox", "enabled"])
+    elif settings.get("force", True) and (
         _supports(binary, "--force") or _supports(binary, "-f")
     ):
+        # Auto-approve tool use when a project folder is selected.
         cmd.append("--force")
 
     if (
@@ -99,9 +112,9 @@ def build_command(
     ):
         cmd.append("--stream-partial-output")
 
-    workspace = workspace_cwd(cfg)
-    if workspace and _supports(binary, "--workspace"):
-        cmd.extend(["--workspace", workspace])
+    # Always pass an explicit workspace — project folder or empty no-folder dir.
+    if _supports(binary, "--workspace"):
+        cmd.extend(["--workspace", resolve_run_cwd(cfg)])
 
     # Final safety: strip banned flags if anything reintroduced them.
     cmd = [part for part in cmd if part not in _BANNED_FLAGS]
@@ -162,7 +175,7 @@ def run_oneshot(
             "text": "",
             "provider": "cursor",
         }
-    result = run_command(cmd, cwd=workspace_cwd(config), timeout=timeout)
+    result = run_command(cmd, cwd=resolve_run_cwd(config), timeout=timeout)
     text = extract_text_payload(result.get("text") or "")
     return {
         **result,
