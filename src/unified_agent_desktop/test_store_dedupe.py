@@ -1,4 +1,4 @@
-"""Tests for draft reuse + empty-config dedupe."""
+"""Tests for one-profile-per-harness reuse + dedupe."""
 
 from __future__ import annotations
 
@@ -15,7 +15,19 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_get_or_create_reuses_empty_draft(data_dir: Path) -> None:
+def test_get_or_create_reuses_existing_profile(data_dir: Path) -> None:
+    first = store.get_or_create_configuration("claude-code")
+    sessions.append_message(
+        first["id"], role="user", content="hello", provider="claude-code"
+    )
+    second = store.get_or_create_configuration("claude-code")
+    assert first["id"] == second["id"]
+    state = store.load_state()
+    claude = [c for c in state["configurations"] if c["provider"] == "claude-code"]
+    assert len(claude) == 1
+
+
+def test_get_or_create_makes_only_one(data_dir: Path) -> None:
     first = store.get_or_create_configuration("claude-code")
     second = store.get_or_create_configuration("claude-code")
     assert first["id"] == second["id"]
@@ -24,46 +36,35 @@ def test_get_or_create_reuses_empty_draft(data_dir: Path) -> None:
     assert len(claude) == 1
 
 
-def test_get_or_create_makes_new_when_draft_has_messages(data_dir: Path) -> None:
-    first = store.get_or_create_configuration("claude-code")
-    sessions.append_message(
-        first["id"], role="user", content="hello", provider="claude-code"
-    )
-    second = store.get_or_create_configuration("claude-code")
-    assert first["id"] != second["id"]
+def test_upsert_folds_second_profile_into_first(data_dir: Path) -> None:
+    first = store.upsert_configuration(store.create_blank_configuration("pi"))
+    second = store.create_blank_configuration("pi", "Pi again")
+    folded = store.upsert_configuration(second)
+    assert folded["id"] == first["id"]
+    assert folded["name"] == "Pi again"
     state = store.load_state()
-    claude = [c for c in state["configurations"] if c["provider"] == "claude-code"]
-    assert len(claude) == 2
+    assert len([c for c in state["configurations"] if c["provider"] == "pi"]) == 1
 
 
-def test_dedupe_keeps_one_empty_default_per_provider(data_dir: Path) -> None:
-    a = store.upsert_configuration(store.create_blank_configuration("claude-code"))
-    b = store.upsert_configuration(store.create_blank_configuration("claude-code"))
-    c = store.upsert_configuration(store.create_blank_configuration("claude-code"))
+def test_dedupe_keeps_one_per_provider(data_dir: Path) -> None:
+    a = store.create_blank_configuration("claude-code")
+    # Bypass upsert fold by writing state directly for legacy stacks.
+    state = store.load_state()
+    b = store.create_blank_configuration("claude-code")
+    c = store.create_blank_configuration("claude-code")
+    state["configurations"] = [a, b, c]
+    store.save_state(state)
     sessions.ensure_session(a["id"])
     sessions.ensure_session(b["id"])
     sessions.ensure_session(c["id"])
-    # One with messages must survive even if default-named.
-    filled = store.upsert_configuration(store.create_blank_configuration("claude-code"))
     sessions.append_message(
-        filled["id"], role="user", content="keep me", provider="claude-code"
+        b["id"], role="user", content="keep me", provider="claude-code"
     )
-    imported = store.create_blank_configuration("claude-code", "Claude Code (imported)")
-    imported["importedFrom"] = {
-        "provider": "claude-code",
-        "path": "/tmp/.claude",
-        "importedAt": "2026-01-01T00:00:00Z",
-        "via": "local_cli",
-    }
-    imported = store.upsert_configuration(imported)
 
     result = store.dedupe_empty_configurations()
-    assert set(result["removedIds"]) == {a["id"], b["id"]}
+    assert set(result["removedIds"]) == {a["id"], c["id"]}
     ids = {cfg["id"] for cfg in result["state"]["configurations"]}
-    assert filled["id"] in ids
-    assert imported["id"] in ids
-    # Exactly one empty default draft remains among a/b/c (newest).
-    assert ({a["id"], b["id"], c["id"]} & ids) == {c["id"]}
+    assert ids == {b["id"]}
 
 
 def test_first_run_skips_existing_provider(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:

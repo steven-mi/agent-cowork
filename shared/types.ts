@@ -2,7 +2,11 @@ export type ProviderKind =
   | "claude-code"
   | "codex"
   | "cursor"
-  | "antigravity";
+  | "antigravity"
+  | "pi";
+
+/** Settings harness lifecycle — one profile per provider. */
+export type HarnessStatus = "not_configured" | "deactivated" | "active";
 
 export type AuthMode = "subscription_login" | "api_key" | "admin_key";
 
@@ -162,6 +166,15 @@ export const HARNESS_MODELS: Record<ProviderKind, HarnessModelOption[]> = {
     { id: "gemini-3.8-flash-high", label: "Gemini 3.8 Flash (High)" },
     { id: "gemini-3.1-pro-high", label: "Gemini 3.1 Pro (High)" },
   ],
+  pi: [
+    { id: "default", label: "Default" },
+    { id: "auto", label: "Auto" },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+    { id: "gpt-5.4", label: "GPT-5.4" },
+    { id: "gpt-5.3-codex", label: "GPT-5.3 Codex" },
+    { id: "gemini-3.1-pro", label: "Gemini 3.1 Pro" },
+  ],
 };
 
 /** Whether the local adapter already passes `--model` when spawning. */
@@ -173,6 +186,7 @@ export const HARNESS_MODEL_CLI: Record<
   codex: { flag: "--model", wired: false },
   cursor: { flag: "--model", wired: false },
   antigravity: { flag: "--model", wired: true },
+  pi: { flag: "--model", wired: false },
 };
 
 export function normalizeHarnessModelId(model?: string | null): string {
@@ -250,16 +264,59 @@ export interface HarnessBudgetSummary {
 export interface HarnessOverviewRow {
   provider: ProviderKind;
   label: string;
-  /** True when at least one app configuration exists for this harness. */
+  /** Lifecycle: no profile | present but off | usable in chat. */
+  status: HarnessStatus;
+  /** Display label for status. */
+  statusLabel: string;
+  /** True when status is active (usable in chat selector). */
   enabled: boolean;
+  /** Single profile id when configured; null when not_configured. */
+  configId: string | null;
   configCount: number;
   /** Vendor config / CLI found on this machine. */
   detected: boolean;
   /** Chosen during first-run reuse. */
   reusedOnFirstRun: boolean;
-  /** Quiet secondary line under the status (paths / profile count). */
+  /** Quiet secondary line under the status. */
   detail: string;
+  /** Setup steps shown when Not Configured (and in the editor). */
+  setupInstructions: string[];
 }
+
+export const HARNESS_STATUS_LABELS: Record<HarnessStatus, string> = {
+  not_configured: "Not Configured",
+  deactivated: "Deactivated",
+  active: "Active",
+};
+
+/** Short install / login steps per harness for Settings. */
+export const HARNESS_SETUP_INSTRUCTIONS: Record<ProviderKind, string[]> = {
+  "claude-code": [
+    "Install the Claude Code CLI (`claude`) from Anthropic.",
+    "Run `claude` once in a terminal and complete login.",
+    "Return here to finish the Agent Cowork profile (binary path, workspace, auth).",
+  ],
+  codex: [
+    "Install the OpenAI Codex CLI (`codex`).",
+    "Authenticate with your OpenAI / ChatGPT account in the CLI.",
+    "Return here to finish the Agent Cowork profile.",
+  ],
+  cursor: [
+    "Install the Cursor agent CLI (`agent` or `cursor-agent`).",
+    "Ensure you can run it from a terminal in your project folder.",
+    "Return here to finish the Agent Cowork profile.",
+  ],
+  antigravity: [
+    "Install the Google Antigravity CLI (`agy`).",
+    "Sign in via the CLI if prompted (see antigravity.google docs).",
+    "Return here to finish the Agent Cowork profile.",
+  ],
+  pi: [
+    "Install Pi: `curl -fsSL https://pi.dev/install.sh | sh` (or npm `@earendil-works/pi-coding-agent`).",
+    "Run `pi` in a project folder and use `/login` to connect a model provider.",
+    "Return here to finish the Agent Cowork profile (binary defaults to `pi`).",
+  ],
+};
 
 export interface HarnessOverview {
   firstRunCompleted: boolean;
@@ -327,22 +384,24 @@ export const PROVIDER_LABELS: Record<ProviderKind, string> = {
   codex: "OpenAI Codex",
   cursor: "Cursor",
   antigravity: "Antigravity",
+  pi: "Pi",
 };
 
-/** Core harnesses shown in the composer picker; Antigravity appends when present. */
+/** Core harnesses for first-run / picker defaults. */
 export const CORE_HARNESSES: ProviderKind[] = [
   "claude-code",
   "codex",
   "cursor",
 ];
 
-/** Full provider order including Antigravity (settings / detection). */
+/** Full provider order (settings / detection / budgets). */
 export const PROVIDER_ORDER: ProviderKind[] = [
   ...CORE_HARNESSES,
   "antigravity",
+  "pi",
 ];
 
-/** Providers that currently have an app configuration (enabled for chat). */
+/** Active (enabled) harness profiles — appear in the chat selector. */
 export function enabledProvidersFromConfigs(
   configs: readonly AgentConfiguration[],
 ): ProviderKind[] {
@@ -353,6 +412,13 @@ export function enabledProvidersFromConfigs(
     }
   }
   return out;
+}
+
+export function harnessStatusFromConfig(
+  config: AgentConfiguration | undefined | null,
+): HarnessStatus {
+  if (!config) return "not_configured";
+  return config.enabled === false ? "deactivated" : "active";
 }
 
 export const PROVIDER_CAPABILITIES: Record<ProviderKind, ProviderCapabilities> =
@@ -382,6 +448,14 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKind, ProviderCapabilities> =
       requiresLocalCli: true,
     },
     antigravity: {
+      interactiveChat: true,
+      configReadWrite: true,
+      usageReadOfficial: false,
+      usageReadSession: true,
+      launchExternal: true,
+      requiresLocalCli: true,
+    },
+    pi: {
       interactiveChat: true,
       configReadWrite: true,
       usageReadOfficial: false,

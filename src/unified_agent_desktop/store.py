@@ -15,11 +15,46 @@ PROVIDER_LABELS = {
     "codex": "OpenAI Codex",
     "cursor": "Cursor",
     "antigravity": "Antigravity",
+    "pi": "Pi",
 }
 
 SUPPORTED_PROVIDERS = set(PROVIDER_LABELS)
 CORE_PROVIDERS = ("claude-code", "codex", "cursor")
-ALL_PROVIDERS = (*CORE_PROVIDERS, "antigravity")
+ALL_PROVIDERS = (*CORE_PROVIDERS, "antigravity", "pi")
+
+HARNESS_STATUS_LABELS = {
+    "not_configured": "Not Configured",
+    "deactivated": "Deactivated",
+    "active": "Active",
+}
+
+HARNESS_SETUP_INSTRUCTIONS: dict[str, list[str]] = {
+    "claude-code": [
+        "Install the Claude Code CLI (`claude`) from Anthropic.",
+        "Run `claude` once in a terminal and complete login.",
+        "Return here to finish the Agent Cowork profile (binary path, workspace, auth).",
+    ],
+    "codex": [
+        "Install the OpenAI Codex CLI (`codex`).",
+        "Authenticate with your OpenAI / ChatGPT account in the CLI.",
+        "Return here to finish the Agent Cowork profile.",
+    ],
+    "cursor": [
+        "Install the Cursor agent CLI (`agent` or `cursor-agent`).",
+        "Ensure you can run it from a terminal in your project folder.",
+        "Return here to finish the Agent Cowork profile.",
+    ],
+    "antigravity": [
+        "Install the Google Antigravity CLI (`agy`).",
+        "Sign in via the CLI if prompted (see antigravity.google docs).",
+        "Return here to finish the Agent Cowork profile.",
+    ],
+    "pi": [
+        "Install Pi: `curl -fsSL https://pi.dev/install.sh | sh` (or npm `@earendil-works/pi-coding-agent`).",
+        "Run `pi` in a project folder and use `/login` to connect a model provider.",
+        "Return here to finish the Agent Cowork profile (binary defaults to `pi`).",
+    ],
+}
 
 
 def _now() -> str:
@@ -72,6 +107,8 @@ def default_settings(provider: str) -> dict[str, Any]:
             "outputFormat": "stream-json",
             "sandbox": False,
         }
+    if provider == "pi":
+        return {"cliPath": "pi", "printMode": True}
     return {"agentPath": "agent", "mode": "agent"}
 
 
@@ -175,35 +212,44 @@ def _is_default_named(config: dict[str, Any]) -> bool:
     return name == default_configuration_name(provider) or name.endswith(" config")
 
 
+def find_configuration_for_provider(
+    provider: str,
+    *,
+    state: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Return the single profile for a harness, if any (prefer active, then newest)."""
+    from .sessions import session_message_count
+
+    root = state if state is not None else load_state()
+    matches: list[dict[str, Any]] = []
+    for config in root.get("configurations") or []:
+        if not isinstance(config, dict):
+            continue
+        if config.get("provider") != provider or not config.get("id"):
+            continue
+        matches.append(config)
+    if not matches:
+        return None
+
+    def rank(config: dict[str, Any]) -> tuple[int, int, int, float]:
+        enabled = 0 if config.get("enabled", True) is False else 1
+        has_messages = 1 if session_message_count(str(config["id"])) > 0 else 0
+        imported = 1 if config.get("importedFrom") else 0
+        ts = _parse_ts(config.get("updatedAt") or config.get("createdAt"))
+        return (enabled, has_messages, imported, ts)
+
+    return max(matches, key=rank)
+
+
 def find_empty_configuration(
     provider: str,
     *,
     workspace_path: str | None = None,
     state: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Return the best reusable empty (zero-message) config for a harness."""
-    from .sessions import session_message_count
-
-    root = state if state is not None else load_state()
-    want = (workspace_path or "").strip()
-    empties: list[dict[str, Any]] = []
-    for config in root.get("configurations") or []:
-        if not isinstance(config, dict):
-            continue
-        if config.get("provider") != provider or not config.get("id"):
-            continue
-        if session_message_count(str(config["id"])) == 0:
-            empties.append(config)
-    if not empties:
-        return None
-
-    def rank(config: dict[str, Any]) -> tuple[int, float]:
-        ws = str(config.get("workspacePath") or "").strip()
-        workspace_match = 1 if want and ws == want else 0
-        ts = _parse_ts(config.get("updatedAt") or config.get("createdAt"))
-        return (workspace_match, ts)
-
-    return max(empties, key=rank)
+    """Compatibility helper — prefer the single profile for this harness."""
+    _ = workspace_path
+    return find_configuration_for_provider(provider, state=state)
 
 
 def get_or_create_configuration(
@@ -211,19 +257,23 @@ def get_or_create_configuration(
     name: str | None = None,
     workspace_path: str | None = None,
 ) -> dict[str, Any]:
-    """Reuse an empty draft for this harness when possible; otherwise create one.
+    """Return the one profile for this harness, creating it if missing.
 
-    Stops New chat from stacking blank “Claude Code config” rows in Settings.
+    Agent Cowork keeps a single configuration per provider — New chat and
+    Settings setup both reuse that profile instead of stacking rows.
     """
     if provider not in SUPPORTED_PROVIDERS:
         raise ValueError(f"unsupported provider: {provider}")
     state = load_state()
-    existing = find_empty_configuration(
-        provider, workspace_path=workspace_path, state=state
-    )
+    existing = find_configuration_for_provider(provider, state=state)
     if existing is not None:
         next_cfg = deepcopy(existing)
-        # Keep existing names for reused drafts (imported / custom).
+        dirty = False
+        if name and name.strip() and next_cfg.get("name") != name.strip():
+            # Keep imported / custom names; only fill default names.
+            if _is_default_named(next_cfg):
+                next_cfg["name"] = name.strip()
+                dirty = True
         if workspace_path is not None:
             want = workspace_path.strip() or None
             have = next_cfg.get("workspacePath") or None
@@ -232,7 +282,9 @@ def get_or_create_configuration(
                     next_cfg["workspacePath"] = want
                 else:
                     next_cfg.pop("workspacePath", None)
-                return upsert_configuration(next_cfg)
+                dirty = True
+        if dirty:
+            return upsert_configuration(next_cfg)
         return next_cfg
 
     config = create_blank_configuration(provider, name, workspace_path=workspace_path)
@@ -240,35 +292,38 @@ def get_or_create_configuration(
 
 
 def dedupe_empty_configurations() -> dict[str, Any]:
-    """Keep one empty default-named draft per harness; drop the rest.
+    """Keep exactly one configuration per harness; drop the rest.
 
-    Preserves chats with messages, imported profiles, and custom-named empties.
+    Preference: active over deactivated, has messages, imported, then newest.
     Returns ``{state, removedIds}``.
     """
     from .sessions import delete_session, session_message_count
 
     state = load_state()
     configs: list[dict[str, Any]] = list(state.get("configurations") or [])
-    # provider -> empty default-named drafts
-    spam: dict[str, list[dict[str, Any]]] = {}
+    by_provider: dict[str, list[dict[str, Any]]] = {}
 
     for config in configs:
         if not isinstance(config, dict) or not config.get("id"):
             continue
-        cid = str(config["id"])
         provider = str(config.get("provider") or "")
-        has_messages = session_message_count(cid) > 0
-        imported = bool(config.get("importedFrom"))
-        if has_messages or imported or not _is_default_named(config):
+        if not provider:
             continue
-        spam.setdefault(provider, []).append(config)
+        by_provider.setdefault(provider, []).append(config)
 
+    keep_ids: set[str] = set()
     removed_ids: list[str] = []
-    for group in spam.values():
-        group.sort(
-            key=lambda c: _parse_ts(c.get("updatedAt") or c.get("createdAt")),
-            reverse=True,
-        )
+
+    for group in by_provider.values():
+        def rank(config: dict[str, Any]) -> tuple[int, int, int, float]:
+            enabled = 0 if config.get("enabled", True) is False else 1
+            has_messages = 1 if session_message_count(str(config["id"])) > 0 else 0
+            imported = 1 if config.get("importedFrom") else 0
+            ts = _parse_ts(config.get("updatedAt") or config.get("createdAt"))
+            return (enabled, has_messages, imported, ts)
+
+        group.sort(key=rank, reverse=True)
+        keep_ids.add(str(group[0]["id"]))
         for duplicate in group[1:]:
             removed_ids.append(str(duplicate["id"]))
 
@@ -276,7 +331,6 @@ def dedupe_empty_configurations() -> dict[str, Any]:
         return {"state": state, "removedIds": []}
 
     removed_set = set(removed_ids)
-    # Preserve original relative order among survivors.
     state["configurations"] = [
         c for c in configs if str(c.get("id")) not in removed_set
     ]
@@ -353,7 +407,23 @@ def upsert_configuration(config: dict[str, Any]) -> dict[str, Any]:
         next_cfg.pop("model", None)
     else:
         next_cfg["model"] = value
+    if "enabled" not in next_cfg:
+        next_cfg["enabled"] = True
     idx = next((i for i, c in enumerate(configs) if c.get("id") == next_cfg.get("id")), -1)
+    # Enforce one profile per harness: fold new ids into the existing provider row.
+    if idx < 0 and next_cfg.get("provider"):
+        provider_idx = next(
+            (
+                i
+                for i, c in enumerate(configs)
+                if c.get("provider") == next_cfg.get("provider")
+            ),
+            -1,
+        )
+        if provider_idx >= 0:
+            idx = provider_idx
+            next_cfg["id"] = configs[provider_idx]["id"]
+            next_cfg.setdefault("createdAt", configs[provider_idx].get("createdAt"))
     created = idx < 0
     if idx >= 0:
         if "secretRefs" not in next_cfg:
@@ -520,32 +590,37 @@ def harness_budget_summary() -> dict[str, Any]:
     return {"asOf": _now(), "rows": rows}
 
 
+def _harness_status(config: dict[str, Any] | None) -> str:
+    if config is None:
+        return "not_configured"
+    if config.get("enabled", True) is False:
+        return "deactivated"
+    return "active"
+
+
 def _harness_detail(
     *,
-    enabled: bool,
-    config_count: int,
+    status: str,
     detected: bool,
     reused: bool,
 ) -> str:
     """Quiet secondary line for the Settings harness overview."""
-    if enabled:
+    if status == "active":
         parts: list[str] = []
         if reused:
             parts.append("Imported at first run")
         elif detected:
             parts.append("Detected on this Mac")
-        if config_count == 1:
-            parts.append("1 profile")
-        elif config_count > 1:
-            parts.append(f"{config_count} profiles")
-        return " · ".join(parts) if parts else "Ready"
+        return " · ".join(parts) if parts else "Ready for chat"
+    if status == "deactivated":
+        return "Profile saved — enable to use in chat"
     if detected:
         return "Detected — not set up yet"
     return "Not set up on this Mac"
 
 
 def harness_overview() -> dict[str, Any]:
-    """All supported harnesses with Enabled / Not enabled for Settings."""
+    """All supported harnesses with Not Configured / Deactivated / Active."""
     state = load_state()
     meta = state.get("meta") or {}
     configs = [
@@ -562,13 +637,9 @@ def harness_overview() -> dict[str, Any]:
 
     rows: list[dict[str, Any]] = []
     for provider in ALL_PROVIDERS:
-        matching = [
-            c
-            for c in configs
-            if c.get("provider") == provider and c.get("enabled", True) is not False
-        ]
-        config_count = len(matching)
-        enabled = config_count > 0
+        matching = [c for c in configs if c.get("provider") == provider]
+        profile = find_configuration_for_provider(provider, state=state)
+        status = _harness_status(profile)
         hit = hits.get(provider)
         detected = hit is not None
         was_reused = provider in reused
@@ -576,15 +647,20 @@ def harness_overview() -> dict[str, Any]:
             {
                 "provider": provider,
                 "label": PROVIDER_LABELS.get(provider, provider),
-                "enabled": enabled,
-                "configCount": config_count,
+                "status": status,
+                "statusLabel": HARNESS_STATUS_LABELS[status],
+                "enabled": status == "active",
+                "configId": str(profile["id"]) if profile else None,
+                "configCount": len(matching),
                 "detected": detected,
                 "reusedOnFirstRun": was_reused,
                 "detail": _harness_detail(
-                    enabled=enabled,
-                    config_count=config_count,
+                    status=status,
                     detected=detected,
                     reused=was_reused,
+                ),
+                "setupInstructions": list(
+                    HARNESS_SETUP_INSTRUCTIONS.get(provider) or []
                 ),
             }
         )

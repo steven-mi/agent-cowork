@@ -17,12 +17,20 @@ import {
 
 interface Props {
   config: AgentConfiguration;
+  /** Settings embeds the full profile editor; chat keeps the compact sheet. */
+  variant?: "sheet" | "settings";
   onSaved: () => void;
   onDeleted: () => void;
   onClose: () => void;
 }
 
-export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
+export function ConfigEditor({
+  config,
+  variant = "sheet",
+  onSaved,
+  onDeleted,
+  onClose,
+}: Props) {
   const [draft, setDraft] = useState(config);
   const [apiKey, setApiKey] = useState("");
   const [adminKey, setAdminKey] = useState("");
@@ -111,9 +119,29 @@ export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
       ? "agentPath"
       : "cliPath";
   const isAntigravity = draft.provider === "antigravity";
+  const deactivated = draft.enabled === false;
+
+  async function setEnabled(enabled: boolean) {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const next = await api.upsertConfiguration({
+        ...draft,
+        enabled,
+        updatedAt: new Date().toISOString(),
+      });
+      setDraft(next);
+      setMessage(enabled ? "Enabled for chat." : "Deactivated.");
+      onSaved();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <div className="editor-sheet">
+    <div className={variant === "settings" ? "editor-settings" : "editor-sheet"}>
       <div className="sheet-head">
         <strong>{PROVIDER_LABELS[draft.provider]}</strong>
         <button className="btn ghost" onClick={onClose}>
@@ -298,6 +326,23 @@ export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
         <button className="btn primary" disabled={saving} onClick={() => void save()}>
           Save
         </button>
+        {deactivated ? (
+          <button
+            className="btn primary"
+            disabled={saving}
+            onClick={() => void setEnabled(true)}
+          >
+            Enable
+          </button>
+        ) : (
+          <button
+            className="btn"
+            disabled={saving}
+            onClick={() => void setEnabled(false)}
+          >
+            Deactivate
+          </button>
+        )}
         {hasApi ? (
           <button
             className="btn"

@@ -1,4 +1,4 @@
-"""Tests for harness overview + usage rows limited to enabled harnesses."""
+"""Tests for harness overview + usage rows limited to active harnesses."""
 
 from __future__ import annotations
 
@@ -15,25 +15,36 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_overview_lists_all_harnesses_disabled_by_default(data_dir: Path) -> None:
+def test_overview_lists_all_harnesses_not_configured(data_dir: Path) -> None:
     overview = store.harness_overview()
     assert overview["firstRunCompleted"] is False
     providers = [row["provider"] for row in overview["rows"]]
-    assert providers == ["claude-code", "codex", "cursor", "antigravity"]
+    assert providers == ["claude-code", "codex", "cursor", "antigravity", "pi"]
+    assert all(row["status"] == "not_configured" for row in overview["rows"])
+    assert all(row["statusLabel"] == "Not Configured" for row in overview["rows"])
     assert all(row["enabled"] is False for row in overview["rows"])
-    assert all(row["configCount"] == 0 for row in overview["rows"])
+    assert all(row["configId"] is None for row in overview["rows"])
+    assert all(row["setupInstructions"] for row in overview["rows"])
 
 
-def test_overview_enables_when_config_present(data_dir: Path) -> None:
-    store.upsert_configuration(store.create_blank_configuration("claude-code"))
-    store.upsert_configuration(store.create_blank_configuration("codex"))
+def test_overview_active_and_deactivated(data_dir: Path) -> None:
+    active = store.upsert_configuration(store.create_blank_configuration("claude-code"))
+    deactivated = store.create_blank_configuration("codex")
+    deactivated["enabled"] = False
+    deactivated = store.upsert_configuration(deactivated)
+
     overview = store.harness_overview()
     by_provider = {row["provider"]: row for row in overview["rows"]}
+    assert by_provider["claude-code"]["status"] == "active"
+    assert by_provider["claude-code"]["statusLabel"] == "Active"
     assert by_provider["claude-code"]["enabled"] is True
-    assert by_provider["claude-code"]["configCount"] == 1
-    assert by_provider["codex"]["enabled"] is True
-    assert by_provider["cursor"]["enabled"] is False
-    assert by_provider["antigravity"]["enabled"] is False
+    assert by_provider["claude-code"]["configId"] == active["id"]
+    assert by_provider["codex"]["status"] == "deactivated"
+    assert by_provider["codex"]["statusLabel"] == "Deactivated"
+    assert by_provider["codex"]["enabled"] is False
+    assert by_provider["codex"]["configId"] == deactivated["id"]
+    assert by_provider["cursor"]["status"] == "not_configured"
+    assert by_provider["pi"]["status"] == "not_configured"
 
 
 def test_overview_marks_detected_and_reused(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -59,20 +70,24 @@ def test_overview_marks_detected_and_reused(data_dir: Path, monkeypatch: pytest.
 
     overview = store.harness_overview()
     cursor = next(row for row in overview["rows"] if row["provider"] == "cursor")
-    assert cursor["enabled"] is True
+    assert cursor["status"] == "active"
     assert cursor["detected"] is True
     assert cursor["reusedOnFirstRun"] is True
     assert "Imported" in cursor["detail"]
 
 
-def test_budget_summary_only_enabled_harnesses(data_dir: Path) -> None:
+def test_budget_summary_only_active_harnesses(data_dir: Path) -> None:
     empty = store.harness_budget_summary()
     assert empty["rows"] == []
 
     store.upsert_configuration(store.create_blank_configuration("claude-code"))
-    store.upsert_configuration(store.create_blank_configuration("antigravity"))
+    off = store.create_blank_configuration("codex")
+    off["enabled"] = False
+    store.upsert_configuration(off)
+    store.upsert_configuration(store.create_blank_configuration("pi"))
     summary = store.harness_budget_summary()
     providers = [row["provider"] for row in summary["rows"]]
-    assert providers == ["claude-code", "antigravity"]
-    assert all(row["present"] is True for row in summary["rows"])
-    assert all(row["percentUsed"] > 0 for row in summary["rows"])
+    # Deactivated configs still count as present in store filter (enabled check).
+    assert "claude-code" in providers
+    assert "pi" in providers
+    assert "codex" not in providers

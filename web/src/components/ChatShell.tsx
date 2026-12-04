@@ -17,6 +17,7 @@ import {
   normalizeHarnessModelId,
 } from "../../../shared/types";
 import { formatWorkspacePath } from "../lib/workspace";
+import { HarnessLogo } from "./HarnessLogo";
 import { ModelPicker } from "./ModelPicker";
 import { WorkspaceFolderPicker } from "./WorkspaceFolderPicker";
 
@@ -324,7 +325,12 @@ export function ChatShell({
                     disabled={switching || modelSaving}
                     onClick={() => void selectHarness(p)}
                   >
-                    {PROVIDER_LABELS[p]}
+                    <HarnessLogo
+                      provider={p}
+                      size={14}
+                      className="harness-chip-logo"
+                    />
+                    <span>{PROVIDER_LABELS[p]}</span>
                   </button>
                 );
               })}

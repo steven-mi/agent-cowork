@@ -9,6 +9,7 @@ import {
   formatWorkspacePath,
   workspaceFolderName,
 } from "../lib/workspace";
+import { HarnessLogo } from "./HarnessLogo";
 import { LogoMark } from "./LogoMark";
 import { SearchModal, type SearchSelect } from "./SearchModal";
 import type {
@@ -63,6 +64,8 @@ function shortLabel(provider: ProviderKind): string {
       return "Cursor";
     case "antigravity":
       return "Antigravity";
+    case "pi":
+      return "Pi";
     default:
       return PROVIDER_LABELS[provider];
   }
@@ -359,7 +362,14 @@ export function ConfigSidebar({
                 key={row.provider}
                 className={`harness-budget-row ${row.present ? "" : "dim"}`}
               >
-                <span className="hb-label">{shortLabel(row.provider)}</span>
+                <span className="hb-label">
+                  <HarnessLogo
+                    provider={row.provider}
+                    size={12}
+                    className="hb-logo"
+                  />
+                  <span>{shortLabel(row.provider)}</span>
+                </span>
                 <span className="hb-track" aria-hidden>
                   <span
                     className="hb-fill"

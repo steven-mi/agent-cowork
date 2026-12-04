@@ -86,6 +86,15 @@ HARNESS_MODELS: dict[str, list[dict[str, str]]] = {
         {"id": "gemini-3.6-flash-medium", "label": "Gemini 3.6 Flash (Medium)"},
         {"id": "gemini-3.1-pro-high", "label": "Gemini 3.1 Pro (High)"},
     ],
+    "pi": [
+        {"id": "default", "label": "Default"},
+        {"id": "auto", "label": "Auto"},
+        {"id": "claude-opus-5-5", "label": "Claude Opus 5.5"},
+        {"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5"},
+        {"id": "gpt-5.4", "label": "GPT-5.4"},
+        {"id": "gpt-5.3-codex", "label": "GPT-5.3 Codex"},
+        {"id": "gemini-3.1-pro", "label": "Gemini 3.1 Pro"},
+    ],
 }
 
 # Adapters that already append --model when spawning.
@@ -94,6 +103,7 @@ HARNESS_MODEL_CLI: dict[str, dict[str, Any]] = {
     "codex": {"flag": "--model", "wired": False},
     "cursor": {"flag": "--model", "wired": False},
     "antigravity": {"flag": "--model", "wired": True},
+    "pi": {"flag": "--model", "wired": False},
 }
 
 

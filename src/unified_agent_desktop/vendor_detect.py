@@ -170,4 +170,30 @@ def detect_vendor_configs() -> list[dict[str, Any]]:
             }
         )
 
+    pi_paths = [
+        home(".pi", "agent"),
+        home(".pi", "agent", "AGENTS.md"),
+        home(".config", "pi"),
+    ]
+    pi_found: list[str] = []
+    pi_preview: dict[str, Any] = {"cliPath": "pi", "printMode": True}
+    for path in pi_paths:
+        if _exists(path):
+            pi_found.append(str(path))
+    pi_cli = _which("pi")
+    if pi_cli:
+        pi_found.append(pi_cli)
+        pi_preview["cliPath"] = pi_cli
+    if pi_found:
+        hits.append(
+            {
+                "provider": "pi",
+                "label": "Pi",
+                "paths": pi_found,
+                "summary": "Found on this machine. Reuse snapshots the Pi CLI path into an app-local profile.",
+                "suggestedName": "Pi (imported)",
+                "previewSettings": pi_preview,
+            }
+        )
+
     return hits
