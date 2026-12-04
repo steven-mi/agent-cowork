@@ -8,6 +8,7 @@ import {
   formatWorkspacePath,
   workspaceFolderName,
 } from "../lib/workspace";
+import { LogoMark } from "./LogoMark";
 import { SearchModal, type SearchSelect } from "./SearchModal";
 import type {
   AgentConfiguration,
@@ -288,7 +289,10 @@ export function ConfigSidebar({
   return (
     <aside className="sidebar">
       <div className="sidebar-top">
-        <h1 className="sidebar-brand">Agent Cowork</h1>
+        <h1 className="sidebar-brand">
+          <LogoMark size={18} className="sidebar-brand-mark" />
+          <span>Agent Cowork</span>
+        </h1>
       </div>
 
       <div className="sidebar-actions">
