@@ -45,8 +45,9 @@ export function ChatShell({ config, usage }: Props) {
           )}
         </div>
         <div className="bubble system">
-          Planned runtimes stay on your machine: Claude Code, Codex, or Cursor
-          agent — served by <code>uad</code>, not the browser alone.
+          Planned runtimes stay on your machine: Claude Code, Codex, Cursor, or
+          Antigravity (<code>agy -p</code>) — served by <code>uad</code>, not
+          the browser alone.
         </div>
       </div>
 

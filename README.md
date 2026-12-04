@@ -1,6 +1,6 @@
 # Unified Agent Desktop
 
-Local **CLI** (`uad`) that serves a **browser UI** and bridges **Claude Code**, **OpenAI Codex**, and **Cursor** on your machine.
+Local **CLI** (`uad`) that serves a **browser UI** and bridges **Claude Code**, **OpenAI Codex**, **Cursor**, and **Google Antigravity** on your machine.
 
 Not Electron. Not a remote-only web app for v1.
 
@@ -57,19 +57,22 @@ If the checkout is not discoverable automatically, set `UAD_REPO_ROOT` to the re
 ## What works now
 
 - First-run vendor config detect + explicit reuse prompt (no silent sync)
-- Config CRUD for Claude Code, Codex, Cursor
+- Config CRUD for Claude Code, Codex, Cursor, Antigravity
+- Bottom harness picker (New + recent history sidebar)
 - Secrets stored encrypted on disk by the CLI
 - Stub budget panel (official Admin/Analytics later)
-- Chat UI chrome (adapters not wired yet)
+- Antigravity adapter: real `agy -p` command builder + optional oneshot spawn
+  (`GET /api/adapters/antigravity`, `POST /api/adapters/antigravity/run`)
+- Chat UI chrome for other harnesses (adapters not fully wired yet)
 
 ## Architecture
 
 ```
 uad dev    →  Vite (hot reload) + FastAPI API
 uad serve  →  FastAPI (local APIs + packaged static UI)
-                ├── detect Claude Code / Codex / Cursor paths
+                ├── detect Claude / Codex / Cursor / Antigravity paths
                 ├── app-local configs + secrets
-                └── later: spawn harness CLIs / stream chat
+                └── spawn Antigravity via `agy -p` (other harnesses next)
 ```
 
 ## Build / publish the Python package

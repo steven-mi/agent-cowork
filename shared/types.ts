@@ -1,4 +1,8 @@
-export type ProviderKind = "claude-code" | "codex" | "cursor";
+export type ProviderKind =
+  | "claude-code"
+  | "codex"
+  | "cursor"
+  | "antigravity";
 
 export type AuthMode = "subscription_login" | "api_key" | "admin_key";
 
@@ -12,6 +16,7 @@ export type VendorAccountKind =
   | "api_platform"
   | "chatgpt_enterprise"
   | "cursor_team"
+  | "gemini_enterprise"
   | "personal_subscription"
   | "unknown";
 
@@ -96,11 +101,27 @@ export interface UsageSnapshot {
   message: string;
 }
 
+export interface AdapterStatus {
+  provider: ProviderKind;
+  available: boolean;
+  binary?: string | null;
+  commandExample: string[];
+  message: string;
+}
+
 export const PROVIDER_LABELS: Record<ProviderKind, string> = {
   "claude-code": "Claude Code",
   codex: "OpenAI Codex",
   cursor: "Cursor",
+  antigravity: "Antigravity",
 };
+
+export const PROVIDER_ORDER: ProviderKind[] = [
+  "claude-code",
+  "codex",
+  "cursor",
+  "antigravity",
+];
 
 export const PROVIDER_CAPABILITIES: Record<ProviderKind, ProviderCapabilities> =
   {
@@ -128,8 +149,15 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKind, ProviderCapabilities> =
       launchExternal: true,
       requiresLocalCli: true,
     },
+    antigravity: {
+      interactiveChat: true,
+      configReadWrite: true,
+      usageReadOfficial: false,
+      usageReadSession: true,
+      launchExternal: true,
+      requiresLocalCli: true,
+    },
   };
 
 export const DEFAULT_CLI_URL = "http://127.0.0.1:8787";
 export const CLI_VERSION = "0.1.0";
-

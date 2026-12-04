@@ -11,7 +11,9 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .paths import data_root
+from .adapters import get_adapter_status, run_antigravity_oneshot
 from .store import (
+    SUPPORTED_PROVIDERS,
     clear_secret,
     complete_first_run,
     create_blank_configuration,
@@ -38,6 +40,12 @@ class SecretBody(BaseModel):
     configurationId: str
     kind: str
     value: str | None = None
+
+
+class AdapterRunBody(BaseModel):
+    prompt: str
+    configurationId: str | None = None
+    dryRun: bool = False
 
 
 def static_dir() -> Path:
@@ -95,10 +103,60 @@ def create_app() -> FastAPI:
 
     @app.post("/api/configurations/new")
     def new_configuration(body: NewConfigBody) -> dict[str, Any]:
-        if body.provider not in {"claude-code", "codex", "cursor"}:
+        if body.provider not in SUPPORTED_PROVIDERS:
             raise HTTPException(400, "unsupported provider")
         config = create_blank_configuration(body.provider, body.name)
         return upsert_configuration(config)
+
+    @app.get("/api/adapters/{provider}")
+    def adapter_status(provider: str, configurationId: str | None = None) -> dict[str, Any]:
+        config: dict[str, Any] | None = None
+        if configurationId:
+            config = next(
+                (
+                    c
+                    for c in load_state()["configurations"]
+                    if c.get("id") == configurationId
+                ),
+                None,
+            )
+            if config is None:
+                raise HTTPException(404, "Configuration not found")
+            if config.get("provider") != provider:
+                raise HTTPException(400, "configuration provider mismatch")
+        return get_adapter_status(provider, config)
+
+    @app.post("/api/adapters/antigravity/run")
+    def antigravity_run(body: AdapterRunBody) -> dict[str, Any]:
+        """One-shot Antigravity headless run (or dry-run command preview)."""
+        config: dict[str, Any] | None = None
+        if body.configurationId:
+            config = next(
+                (
+                    c
+                    for c in load_state()["configurations"]
+                    if c.get("id") == body.configurationId
+                ),
+                None,
+            )
+            if config is None:
+                raise HTTPException(404, "Configuration not found")
+            if config.get("provider") != "antigravity":
+                raise HTTPException(400, "configuration is not antigravity")
+        status = get_adapter_status("antigravity", config)
+        if body.dryRun:
+            from .adapters.antigravity import build_command
+
+            return {
+                "ok": True,
+                "dryRun": True,
+                "available": status["available"],
+                "command": build_command(body.prompt, config=config),
+                "message": status["message"],
+            }
+        if not status["available"]:
+            raise HTTPException(503, status["message"])
+        return run_antigravity_oneshot(body.prompt, config=config)
 
     @app.delete("/api/configurations/{config_id}")
     def remove_configuration(config_id: str) -> dict[str, bool]:
