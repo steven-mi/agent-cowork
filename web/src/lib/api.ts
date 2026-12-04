@@ -2,6 +2,10 @@ import type {
   AdapterStatus,
   AgentConfiguration,
   AppState,
+  ChatRole,
+  ChatSearchResult,
+  ChatSession,
+  ChatSessionSummary,
   CliStatus,
   HarnessBudgetSummary,
   HostIdentity,
@@ -95,4 +99,41 @@ export const api = {
         dryRun: true,
       }),
     }),
+  listSessions: () => request<ChatSessionSummary[]>("/api/sessions"),
+  getSession: (configurationId: string) =>
+    request<ChatSession>(
+      `/api/sessions/${encodeURIComponent(configurationId)}`,
+    ),
+  searchSessions: (q: string, limit = 40) =>
+    request<ChatSearchResult>(
+      `/api/sessions/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+    ),
+  appendMessage: (
+    configurationId: string,
+    body: {
+      role?: ChatRole;
+      content: string;
+      provider?: ProviderKind;
+      kind?: string;
+    },
+  ) =>
+    request<ChatSession>(
+      `/api/sessions/${encodeURIComponent(configurationId)}/messages`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+  switchHarness: (
+    configurationId: string,
+    provider: ProviderKind,
+    fromProvider?: ProviderKind,
+  ) =>
+    request<ChatSession>(
+      `/api/sessions/${encodeURIComponent(configurationId)}/switch-harness`,
+      {
+        method: "POST",
+        body: JSON.stringify({ provider, fromProvider }),
+      },
+    ),
 };

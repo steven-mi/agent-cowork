@@ -102,6 +102,7 @@ uad serve
 ```
 
 Data & encrypted secrets: `~/.agent-cowork/` (override with `UAD_DATA_DIR`).  
+Chat transcripts: `~/.agent-cowork/sessions/*.json` (same override).  
 If the checkout is not discoverable automatically, set `UAD_REPO_ROOT` to the repo path.
 
 ## What works now
@@ -109,11 +110,14 @@ If the checkout is not discoverable automatically, set `UAD_REPO_ROOT` to the re
 - First-run vendor config detect + explicit reuse prompt (no silent sync)
 - Config CRUD for Claude Code, Codex, Cursor, Antigravity
 - Bottom harness picker (New + recent history sidebar)
+- **Local chat persistence** — messages saved on disk by the CLI (`/api/sessions…`)
+- **Harness switch continuity** — changing Claude / Codex / Cursor (or Antigravity) in a chat keeps the same transcript
+- **Message search** — sidebar search over past chats; jump to the matching message
 - Secrets stored encrypted on disk by the CLI
 - Stub budget panel (official Admin/Analytics later)
 - Antigravity adapter: real `agy -p` command builder + optional oneshot spawn
   (`GET /api/adapters/antigravity`, `POST /api/adapters/antigravity/run`)
-- Chat UI chrome for other harnesses (adapters not fully wired yet)
+- Chat UI for other harnesses (live adapter replies not fully wired yet; user messages still persist)
 
 ## Architecture
 
@@ -122,6 +126,7 @@ uad dev    →  Vite (hot reload) + FastAPI API
 uad serve  →  FastAPI (local APIs + packaged static UI)
                 ├── detect Claude / Codex / Cursor / Antigravity paths
                 ├── app-local configs + secrets
+                ├── chat sessions on disk (~/.agent-cowork/sessions)
                 └── spawn Antigravity via `agy -p` (other harnesses next)
 ```
 

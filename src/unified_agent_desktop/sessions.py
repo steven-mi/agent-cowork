@@ -1,0 +1,273 @@
+"""Durable chat sessions stored on disk under the local data directory.
+
+Sessions are keyed by configuration id (the sidebar “chat”). Messages live with
+the session so switching harnesses keeps the same thread.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from copy import deepcopy
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from .paths import sessions_dir
+from .store import PROVIDER_LABELS, load_state
+
+_SNIPPET_PAD = 48
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _session_path(session_id: str) -> Path:
+    safe = session_id.replace("/", "_").replace("..", "_")
+    return sessions_dir() / f"{safe}.json"
+
+
+def empty_session(
+    configuration_id: str,
+    *,
+    title: str | None = None,
+    provider: str | None = None,
+) -> dict[str, Any]:
+    t = _now()
+    return {
+        "id": configuration_id,
+        "configurationId": configuration_id,
+        "title": title or "Chat",
+        "provider": provider,
+        "createdAt": t,
+        "updatedAt": t,
+        "messages": [],
+        "harnessSwitches": [],
+    }
+
+
+def _normalize(session: dict[str, Any], configuration_id: str) -> dict[str, Any]:
+    base = empty_session(configuration_id)
+    out = {**base, **session}
+    out["id"] = configuration_id
+    out["configurationId"] = configuration_id
+    out["messages"] = list(out.get("messages") or [])
+    out["harnessSwitches"] = list(out.get("harnessSwitches") or [])
+    return out
+
+
+def load_session(configuration_id: str) -> dict[str, Any] | None:
+    path = _session_path(configuration_id)
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return _normalize(data, configuration_id)
+
+
+def save_session(session: dict[str, Any]) -> dict[str, Any]:
+    configuration_id = session.get("configurationId") or session.get("id")
+    if not configuration_id:
+        raise ValueError("configurationId is required")
+    root = sessions_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    next_session = _normalize(deepcopy(session), str(configuration_id))
+    next_session["updatedAt"] = _now()
+    path = _session_path(str(configuration_id))
+    path.write_text(json.dumps(next_session, indent=2) + "\n", encoding="utf-8")
+    return next_session
+
+
+def ensure_session(configuration_id: str) -> dict[str, Any]:
+    existing = load_session(configuration_id)
+    if existing is not None:
+        return existing
+
+    state = load_state()
+    config = next(
+        (c for c in state.get("configurations") or [] if c.get("id") == configuration_id),
+        None,
+    )
+    title = (config or {}).get("name") or "Chat"
+    provider = (config or {}).get("provider")
+    session = empty_session(configuration_id, title=title, provider=provider)
+    return save_session(session)
+
+
+def delete_session(configuration_id: str) -> None:
+    path = _session_path(configuration_id)
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def list_sessions() -> list[dict[str, Any]]:
+    root = sessions_dir()
+    if not root.is_dir():
+        return []
+    summaries: list[dict[str, Any]] = []
+    for path in root.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        cid = str(data.get("configurationId") or data.get("id") or path.stem)
+        session = _normalize(data, cid)
+        messages = session["messages"]
+        last = messages[-1] if messages else None
+        summaries.append(
+            {
+                "id": session["id"],
+                "configurationId": session["configurationId"],
+                "title": session.get("title") or "Chat",
+                "provider": session.get("provider"),
+                "messageCount": len(messages),
+                "updatedAt": session.get("updatedAt"),
+                "createdAt": session.get("createdAt"),
+                "preview": (last or {}).get("content", "")[:120] if last else "",
+            }
+        )
+    summaries.sort(key=lambda s: s.get("updatedAt") or "", reverse=True)
+    return summaries
+
+
+def _title_from_content(content: str) -> str:
+    line = " ".join(content.strip().split())
+    if not line:
+        return "Chat"
+    return line[:56] + ("…" if len(line) > 56 else "")
+
+
+def append_message(
+    configuration_id: str,
+    *,
+    role: str,
+    content: str,
+    provider: str | None = None,
+    kind: str = "chat",
+) -> dict[str, Any]:
+    if role not in {"user", "assistant", "system"}:
+        raise ValueError("role must be user, assistant, or system")
+    text = (content or "").strip()
+    if not text:
+        raise ValueError("content is required")
+
+    session = ensure_session(configuration_id)
+    message = {
+        "id": str(uuid.uuid4()),
+        "role": role,
+        "content": text,
+        "createdAt": _now(),
+        "provider": provider or session.get("provider"),
+        "kind": kind,
+    }
+    session["messages"].append(message)
+    if provider:
+        session["provider"] = provider
+    if role == "user" and (
+        not session.get("title")
+        or session.get("title") in {"Chat", "New chat"}
+        or str(session.get("title", "")).endswith(" config")
+    ):
+        session["title"] = _title_from_content(text)
+    return save_session(session)
+
+
+def switch_harness(
+    configuration_id: str,
+    *,
+    to_provider: str,
+    from_provider: str | None = None,
+) -> dict[str, Any]:
+    """Keep the same message thread; record the harness change."""
+    session = ensure_session(configuration_id)
+    previous = from_provider or session.get("provider")
+    if previous == to_provider:
+        session["provider"] = to_provider
+        return save_session(session)
+
+    label_from = PROVIDER_LABELS.get(previous or "", previous or "none")
+    label_to = PROVIDER_LABELS.get(to_provider, to_provider)
+    session["harnessSwitches"].append(
+        {
+            "fromProvider": previous,
+            "toProvider": to_provider,
+            "at": _now(),
+        }
+    )
+    session["provider"] = to_provider
+    session["messages"].append(
+        {
+            "id": str(uuid.uuid4()),
+            "role": "system",
+            "content": f"Switched harness from {label_from} to {label_to}. Conversation history carried over.",
+            "createdAt": _now(),
+            "provider": to_provider,
+            "kind": "harness_switch",
+        }
+    )
+    return save_session(session)
+
+
+def _snippet(text: str, match: re.Match[str]) -> str:
+    start = max(0, match.start() - _SNIPPET_PAD)
+    end = min(len(text), match.end() + _SNIPPET_PAD)
+    chunk = text[start:end].replace("\n", " ")
+    prefix = "…" if start > 0 else ""
+    suffix = "…" if end < len(text) else ""
+    return f"{prefix}{chunk}{suffix}"
+
+
+def search_messages(query: str, *, limit: int = 40) -> dict[str, Any]:
+    q = (query or "").strip()
+    if not q:
+        return {"query": q, "hits": []}
+
+    pattern = re.compile(re.escape(q), re.IGNORECASE)
+    hits: list[dict[str, Any]] = []
+    root = sessions_dir()
+    if not root.is_dir():
+        return {"query": q, "hits": []}
+
+    for path in root.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        cid = str(data.get("configurationId") or data.get("id") or path.stem)
+        session = _normalize(data, cid)
+        title = session.get("title") or "Chat"
+        for message in session["messages"]:
+            content = str(message.get("content") or "")
+            match = pattern.search(content)
+            if not match:
+                continue
+            hits.append(
+                {
+                    "sessionId": session["id"],
+                    "configurationId": session["configurationId"],
+                    "sessionTitle": title,
+                    "messageId": message.get("id"),
+                    "role": message.get("role"),
+                    "provider": message.get("provider"),
+                    "snippet": _snippet(content, match),
+                    "createdAt": message.get("createdAt"),
+                }
+            )
+            if len(hits) >= limit:
+                hits.sort(key=lambda h: h.get("createdAt") or "", reverse=True)
+                return {"query": q, "hits": hits}
+
+    hits.sort(key=lambda h: h.get("createdAt") or "", reverse=True)
+    return {"query": q, "hits": hits[:limit]}

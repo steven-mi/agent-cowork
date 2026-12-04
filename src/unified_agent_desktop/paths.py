@@ -19,5 +19,10 @@ def secrets_dir() -> Path:
     return data_root() / "secrets"
 
 
+def sessions_dir() -> Path:
+    """Per-chat message history (JSON files), durable across restarts."""
+    return data_root() / "sessions"
+
+
 def home(*parts: str) -> Path:
     return Path.home().joinpath(*parts)

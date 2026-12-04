@@ -135,6 +135,7 @@ def upsert_configuration(config: dict[str, Any]) -> dict[str, Any]:
     next_cfg = deepcopy(config)
     next_cfg["updatedAt"] = _now()
     idx = next((i for i, c in enumerate(configs) if c.get("id") == next_cfg.get("id")), -1)
+    created = idx < 0
     if idx >= 0:
         if "secretRefs" not in next_cfg:
             next_cfg["secretRefs"] = configs[idx].get("secretRefs")
@@ -143,6 +144,11 @@ def upsert_configuration(config: dict[str, Any]) -> dict[str, Any]:
         next_cfg.setdefault("createdAt", _now())
         configs.append(next_cfg)
     save_state(state)
+    if created:
+        # Lazy import avoids circular import with sessions → store.
+        from .sessions import ensure_session
+
+        ensure_session(str(next_cfg["id"]))
     return next_cfg
 
 
@@ -152,6 +158,9 @@ def delete_configuration(config_id: str) -> None:
     delete_secret(f"{config_id}-adminKey")
     state["configurations"] = [c for c in state["configurations"] if c.get("id") != config_id]
     save_state(state)
+    from .sessions import delete_session
+
+    delete_session(config_id)
 
 
 def set_secret(configuration_id: str, kind: str, value: str) -> dict[str, Any]:

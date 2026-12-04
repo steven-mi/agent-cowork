@@ -138,6 +138,61 @@ export interface HarnessBudgetSummary {
   rows: HarnessBudgetRow[];
 }
 
+export type ChatRole = "user" | "assistant" | "system";
+
+export type ChatMessageKind = "chat" | "harness_switch";
+
+export interface ChatMessage {
+  id: string;
+  role: ChatRole;
+  content: string;
+  createdAt: string;
+  provider?: ProviderKind | string | null;
+  kind?: ChatMessageKind | string;
+}
+
+export interface ChatSession {
+  id: string;
+  configurationId: string;
+  title: string;
+  provider?: ProviderKind | string | null;
+  createdAt: string;
+  updatedAt: string;
+  messages: ChatMessage[];
+  harnessSwitches: Array<{
+    fromProvider?: ProviderKind | string | null;
+    toProvider: ProviderKind | string;
+    at: string;
+  }>;
+}
+
+export interface ChatSessionSummary {
+  id: string;
+  configurationId: string;
+  title: string;
+  provider?: ProviderKind | string | null;
+  messageCount: number;
+  updatedAt?: string;
+  createdAt?: string;
+  preview?: string;
+}
+
+export interface ChatSearchHit {
+  sessionId: string;
+  configurationId: string;
+  sessionTitle: string;
+  messageId: string;
+  role?: ChatRole | string;
+  provider?: ProviderKind | string | null;
+  snippet: string;
+  createdAt?: string;
+}
+
+export interface ChatSearchResult {
+  query: string;
+  hits: ChatSearchHit[];
+}
+
 export const PROVIDER_LABELS: Record<ProviderKind, string> = {
   "claude-code": "Claude Code",
   codex: "OpenAI Codex",

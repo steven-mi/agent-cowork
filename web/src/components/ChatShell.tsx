@@ -1,5 +1,14 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import { api } from "../lib/api";
 import type {
   AgentConfiguration,
+  ChatMessage,
+  ChatSession,
   ProviderKind,
   UsageSnapshot,
 } from "../../../shared/types";
@@ -10,7 +19,9 @@ interface Props {
   usage: UsageSnapshot | null;
   harness: ProviderKind;
   onHarnessChange: (provider: ProviderKind) => void;
-  onConfigProviderChange?: (provider: ProviderKind) => void;
+  /** Called after a harness switch so the parent can refresh config list. */
+  onSessionUpdated?: () => void;
+  focusMessageId?: string | null;
 }
 
 export function ChatShell({
@@ -18,33 +29,140 @@ export function ChatShell({
   usage,
   harness,
   onHarnessChange,
-  onConfigProviderChange,
+  onSessionUpdated,
+  focusMessageId,
 }: Props) {
-  function selectHarness(provider: ProviderKind) {
-    onHarnessChange(provider);
-    if (config && config.provider !== provider) {
-      onConfigProviderChange?.(provider);
+  const [session, setSession] = useState<ChatSession | null>(null);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const transcriptRef = useRef<HTMLDivElement>(null);
+  const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  useEffect(() => {
+    if (!config) {
+      setSession(null);
+      setError(null);
+      return;
     }
-  }
+    let cancelled = false;
+    void api
+      .getSession(config.id)
+      .then((next) => {
+        if (!cancelled) {
+          setSession(next);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSession(null);
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [config?.id]);
+
+  useEffect(() => {
+    if (!focusMessageId) return;
+    const el = messageRefs.current.get(focusMessageId);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [focusMessageId, session?.messages]);
+
+  useEffect(() => {
+    const root = transcriptRef.current;
+    if (!root || focusMessageId) return;
+    root.scrollTop = root.scrollHeight;
+  }, [session?.messages.length, focusMessageId]);
 
   const harnesses: ProviderKind[] =
     config?.provider === "antigravity" || harness === "antigravity"
       ? [...CORE_HARNESSES, "antigravity"]
       : CORE_HARNESSES;
 
+  const activeProvider = (config?.provider ?? harness) as ProviderKind;
+
+  async function selectHarness(provider: ProviderKind) {
+    if (!config) {
+      onHarnessChange(provider);
+      return;
+    }
+    if (provider === activeProvider || switching) return;
+    setSwitching(true);
+    setError(null);
+    try {
+      const next = await api.switchHarness(
+        config.id,
+        provider,
+        activeProvider,
+      );
+      setSession(next);
+      onHarnessChange(provider);
+      onSessionUpdated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  async function send() {
+    if (!config || sending) return;
+    const content = draft.trim();
+    if (!content) return;
+    setSending(true);
+    setError(null);
+    try {
+      let next = await api.appendMessage(config.id, {
+        role: "user",
+        content,
+        provider: activeProvider,
+      });
+      // Local stub until harness adapters stream replies — still persisted.
+      next = await api.appendMessage(config.id, {
+        role: "assistant",
+        content:
+          `Saved locally. ${PROVIDER_LABELS[activeProvider]} adapter will reply here once wired ` +
+          `(history stays with this chat if you switch harnesses).`,
+        provider: activeProvider,
+      });
+      setSession(next);
+      setDraft("");
+      onSessionUpdated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function onComposerKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void send();
+    }
+  }
+
   const sessionPct = usage?.sessionPercent;
   const sessionSpent = usage?.sessionSpent;
   const currency = usage?.currency ?? "USD";
-  const hasSessionBudget = config != null && (sessionPct != null || sessionSpent != null);
+  const hasSessionBudget =
+    config != null && (sessionPct != null || sessionSpent != null);
+  const messages: ChatMessage[] = session?.messages ?? [];
 
   return (
     <main className="chat-shell">
       <div className="chat-top">
         <div>
-          <h2>{config ? config.name : "New chat"}</h2>
+          <h2>{session?.title || (config ? config.name : "New chat")}</h2>
           <p className="support">
             {config
-              ? `${PROVIDER_LABELS[config.provider]} · adapter not wired yet`
+              ? `${PROVIDER_LABELS[activeProvider]} · messages on disk via local CLI`
               : "Press New in the sidebar, or pick a harness below."}
           </p>
         </div>
@@ -89,22 +207,41 @@ export function ChatShell({
         </div>
       </div>
 
-      <div className="chat-transcript">
-        <div className="bubble system">
-          {config ? (
-            <>
-              Ready for <strong>{config.name}</strong>. The local CLI will spawn
-              the harness when an adapter is connected (
-              <code>{config.executionBackend}</code>).
-            </>
-          ) : (
-            <>Start a chat with New, then write below.</>
-          )}
-        </div>
-        <div className="bubble system">
-          Harness choice lives next to the composer — the sidebar stays for New
-          and recent history only.
-        </div>
+      <div className="chat-transcript" ref={transcriptRef}>
+        {messages.length === 0 ? (
+          <div className="bubble system">
+            {config ? (
+              <>
+                Ready for <strong>{config.name}</strong>. Messages persist under{" "}
+                <code>sessions/</code> in the local data dir. Switching harness
+                keeps this thread.
+              </>
+            ) : (
+              <>Start a chat with New, then write below.</>
+            )}
+          </div>
+        ) : (
+          messages.map((m) => (
+            <div
+              key={m.id}
+              ref={(el) => {
+                if (el) messageRefs.current.set(m.id, el);
+                else messageRefs.current.delete(m.id);
+              }}
+              className={`bubble ${m.role}${
+                focusMessageId === m.id ? " focus-hit" : ""
+              }`}
+              data-message-id={m.id}
+            >
+              {m.kind === "harness_switch" ? (
+                <span className="switch-note">{m.content}</span>
+              ) : (
+                m.content
+              )}
+            </div>
+          ))
+        )}
+        {error ? <div className="bubble system">{error}</div> : null}
       </div>
 
       <div className="composer-dock">
@@ -115,13 +252,14 @@ export function ChatShell({
             aria-label="Coding harness"
           >
             {harnesses.map((p) => {
-              const active = (config?.provider ?? harness) === p;
+              const active = activeProvider === p;
               return (
                 <button
                   key={p}
                   type="button"
                   className={`harness-chip ${active ? "active" : ""}`}
-                  onClick={() => selectHarness(p)}
+                  disabled={!config || switching}
+                  onClick={() => void selectHarness(p)}
                 >
                   {PROVIDER_LABELS[p]}
                 </button>
@@ -133,12 +271,19 @@ export function ChatShell({
             <textarea
               placeholder={
                 config
-                  ? "Message your agent… (send disabled until an adapter is wired)"
+                  ? "Message your agent… (saved locally; adapters stream later)"
                   : "Select or create a chat first"
               }
-              disabled
+              value={draft}
+              disabled={!config || sending}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onComposerKeyDown}
             />
-            <button className="btn primary" disabled>
+            <button
+              className="btn primary"
+              disabled={!config || sending || !draft.trim()}
+              onClick={() => void send()}
+            >
               Send
             </button>
           </div>
