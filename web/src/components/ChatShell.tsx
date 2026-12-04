@@ -292,7 +292,6 @@ export function ChatShell({
           </div>
 
           <WorkspaceFolderPicker
-            variant="composer"
             path={config?.workspacePath ?? activeWorkspacePath}
             disabled={sending}
             onApplied={(path) => {

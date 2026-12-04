@@ -9,15 +9,12 @@ interface Props {
   /** Path shown in the control (session or active default). */
   path?: string | null;
   disabled?: boolean;
-  /** Compact strip for the composer dock. */
-  variant?: "composer" | "sidebar";
   onApplied: (path: string | null) => void;
 }
 
 export function WorkspaceFolderPicker({
   path = null,
   disabled = false,
-  variant = "composer",
   onApplied,
 }: Props) {
   const [editing, setEditing] = useState(false);
@@ -73,29 +70,12 @@ export function WorkspaceFolderPicker({
     }
   }
 
-  const rootClass =
-    variant === "composer" ? "composer-workspace" : "sidebar-workspace";
-
   return (
-    <div className={rootClass}>
-      {variant === "sidebar" ? (
-        <div className="sidebar-workspace-label">Project folder</div>
-      ) : null}
-
+    <div className="composer-workspace">
       {editing ? (
-        <div
-          className={
-            variant === "composer"
-              ? "composer-workspace-edit"
-              : "sidebar-workspace-edit"
-          }
-        >
+        <div className="composer-workspace-edit">
           <input
-            className={
-              variant === "composer"
-                ? "composer-workspace-input"
-                : "sidebar-workspace-input"
-            }
+            className="composer-workspace-input"
             type="text"
             value={draft}
             placeholder="/path/to/project"
@@ -116,20 +96,10 @@ export function WorkspaceFolderPicker({
               }
             }}
           />
-          <div
-            className={
-              variant === "composer"
-                ? "composer-workspace-edit-actions"
-                : "sidebar-workspace-edit-actions"
-            }
-          >
+          <div className="composer-workspace-edit-actions">
             <button
               type="button"
-              className={`btn ghost ${
-                variant === "composer"
-                  ? "composer-workspace-action"
-                  : "sidebar-workspace-action"
-              }`}
+              className="btn ghost composer-workspace-action"
               disabled={disabled || busy}
               onClick={() => void browse()}
             >
@@ -137,11 +107,7 @@ export function WorkspaceFolderPicker({
             </button>
             <button
               type="button"
-              className={`btn primary ${
-                variant === "composer"
-                  ? "composer-workspace-action"
-                  : "sidebar-workspace-action"
-              }`}
+              className="btn primary composer-workspace-action"
               disabled={disabled || busy}
               onClick={() => void apply(draft.trim() || null)}
             >
@@ -150,32 +116,15 @@ export function WorkspaceFolderPicker({
           </div>
         </div>
       ) : (
-        <div
-          className={
-            variant === "composer"
-              ? "composer-workspace-row"
-              : "sidebar-workspace-row"
-          }
-        >
+        <div className="composer-workspace-row">
           <button
             type="button"
-            className={
-              variant === "composer"
-                ? "composer-workspace-main"
-                : "sidebar-workspace-main"
-            }
+            className="composer-workspace-main"
             title={path || "Choose a project folder"}
             disabled={disabled || busy}
             onClick={() => setEditing(true)}
           >
-            <span
-              className={
-                variant === "composer"
-                  ? "composer-workspace-icon"
-                  : "sidebar-workspace-icon"
-              }
-              aria-hidden
-            >
+            <span className="composer-workspace-icon" aria-hidden>
               <svg
                 width="14"
                 height="14"
@@ -189,31 +138,11 @@ export function WorkspaceFolderPicker({
                 <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
               </svg>
             </span>
-            <span
-              className={
-                variant === "composer"
-                  ? "composer-workspace-copy"
-                  : "sidebar-workspace-copy"
-              }
-            >
-              <span
-                className={
-                  variant === "composer"
-                    ? "composer-workspace-name"
-                    : "sidebar-workspace-name"
-                }
-              >
-                {label}
+            <span className="composer-workspace-copy">
+              <span className="composer-workspace-name">{label}</span>
+              <span className="composer-workspace-path">
+                {display || "Project for this chat"}
               </span>
-              {variant === "sidebar" ? (
-                <span className="sidebar-workspace-path">
-                  {display || "Used for new chats"}
-                </span>
-              ) : (
-                <span className="composer-workspace-path">
-                  {display || "Project for this chat"}
-                </span>
-              )}
             </span>
           </button>
           <button
@@ -243,17 +172,7 @@ export function WorkspaceFolderPicker({
           </button>
         </div>
       )}
-      {error ? (
-        <p
-          className={
-            variant === "composer"
-              ? "composer-workspace-error"
-              : "sidebar-workspace-error"
-          }
-        >
-          {error}
-        </p>
-      ) : null}
+      {error ? <p className="composer-workspace-error">{error}</p> : null}
     </div>
   );
 }

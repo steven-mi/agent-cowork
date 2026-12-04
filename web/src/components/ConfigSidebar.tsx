@@ -10,7 +10,6 @@ import {
 } from "../lib/workspace";
 import { LogoMark } from "./LogoMark";
 import { SearchModal, type SearchSelect } from "./SearchModal";
-import { WorkspaceFolderPicker } from "./WorkspaceFolderPicker";
 import type {
   AgentConfiguration,
   HarnessBudgetRow,
@@ -23,8 +22,6 @@ interface Props {
   configs: AgentConfiguration[];
   selectedId: string | null;
   dataDir?: string;
-  /** Persisted active project folder from app state. */
-  activeWorkspacePath?: string | null;
   /** Default harness used when clicking New (from composer selector). */
   defaultProvider: ProviderKind;
   settingsOpen: boolean;
@@ -33,7 +30,6 @@ interface Props {
   onEdit: (id: string) => void;
   onOpenSettings: () => void;
   onJumpToMessage?: (configurationId: string, messageId: string) => void;
-  onWorkspaceChange?: (path: string | null) => void;
 }
 
 interface ProjectGroup {
@@ -144,7 +140,6 @@ export function ConfigSidebar({
   configs,
   selectedId,
   dataDir,
-  activeWorkspacePath = null,
   defaultProvider,
   settingsOpen,
   onSelect,
@@ -152,7 +147,6 @@ export function ConfigSidebar({
   onEdit,
   onOpenSettings,
   onJumpToMessage,
-  onWorkspaceChange,
 }: Props) {
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
   const [budgets, setBudgets] = useState<HarnessBudgetRow[]>([]);
@@ -358,12 +352,6 @@ export function ConfigSidebar({
             ))}
           </div>
         ) : null}
-
-        <WorkspaceFolderPicker
-          variant="sidebar"
-          path={activeWorkspacePath}
-          onApplied={(path) => onWorkspaceChange?.(path)}
-        />
 
         <div className="sidebar-identity-row">
           <div className="sidebar-identity" title={dataDir || undefined}>

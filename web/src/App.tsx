@@ -107,7 +107,6 @@ export default function App() {
         configs={state.configurations}
         selectedId={selectedId}
         dataDir={dataDir}
-        activeWorkspacePath={state.meta.activeWorkspacePath}
         defaultProvider={harness === "antigravity" ? "claude-code" : harness}
         settingsOpen={view === "settings"}
         onSelect={(id) => {
@@ -132,9 +131,6 @@ export default function App() {
           setView("chat");
           setSelectedId(configurationId);
           setFocusMessageId(messageId);
-        }}
-        onWorkspaceChange={() => {
-          void refresh();
         }}
       />
       <div className="main-column">
