@@ -1239,6 +1239,11 @@ code {
   padding-bottom: 2px;
 }
 
+.session-budget.is-multi {
+  max-width: min(280px, 42vw);
+  min-width: 180px;
+}
+
 .session-budget .label {
   font-size: 11px;
   letter-spacing: -0.01em;
@@ -1284,6 +1289,61 @@ code {
   font-size: 11px;
   color: var(--muted);
   line-height: 1.35;
+}
+
+.session-harness-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.session-harness-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.session-harness-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink-soft);
+}
+
+.session-harness-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-harness-figures {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.session-harness-primary {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.session-harness-secondary {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .linkish {
@@ -2855,8 +2915,21 @@ code {
     grid-template-columns: 1fr;
   }
 
-  .session-budget {
+  .session-budget:not(.is-multi) {
     display: none;
+  }
+
+  .session-budget.is-multi {
+    max-width: none;
+    min-width: 0;
+    width: 100%;
+    text-align: left;
+    margin-top: 8px;
+  }
+
+  .chat-top:has(.session-budget.is-multi) {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .chat-top,

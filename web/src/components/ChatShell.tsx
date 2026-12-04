@@ -10,6 +10,7 @@ import type {
   ChatMessage,
   ChatSession,
   ProviderKind,
+  SessionHarnessUsage,
   UsageSnapshot,
 } from "../../../shared/types";
 import {
@@ -470,9 +471,37 @@ export function ChatShell({
   const sessionPct = usage?.sessionPercent;
   const sessionSpent = usage?.sessionSpent;
   const currency = usage?.currency ?? "USD";
+  const byHarness = usage?.byHarness ?? [];
+  const multiHarness = byHarness.length > 1;
   const hasSessionBudget =
-    config != null && (sessionPct != null || sessionSpent != null);
+    config != null &&
+    (sessionPct != null ||
+      sessionSpent != null ||
+      usage?.tokensIn != null ||
+      usage?.tokensOut != null ||
+      multiHarness);
   const messages: ChatMessage[] = session?.messages ?? [];
+
+  function formatSessionTokens(row: {
+    tokensIn?: number;
+    tokensOut?: number;
+  }): string | null {
+    const total = (row.tokensIn ?? 0) + (row.tokensOut ?? 0);
+    if (!total && row.tokensIn == null && row.tokensOut == null) return null;
+    if (total >= 1_000_000) return `${(total / 1_000_000).toFixed(1)}M tok`;
+    if (total >= 1_000) return `${(total / 1_000).toFixed(1)}k tok`;
+    return `${total} tok`;
+  }
+
+  function formatHarnessPrimary(row: SessionHarnessUsage): string {
+    if (row.sessionSpent != null) {
+      const cur = row.currency ?? "USD";
+      return cur === "USD"
+        ? `$${row.sessionSpent.toFixed(2)}`
+        : `${cur} ${row.sessionSpent.toFixed(2)}`;
+    }
+    return formatSessionTokens(row) ?? "—";
+  }
 
   if (noActiveHarness) {
     return (
@@ -503,9 +532,63 @@ export function ChatShell({
             {session?.title || (config ? config.name : "New chat")}
           </h2>
         </div>
-        <div className="session-budget" aria-label="Session budget">
-          <div className="label">This session</div>
-          {hasSessionBudget ? (
+        <div
+          className={`session-budget${multiHarness ? " is-multi" : ""}`}
+          aria-label={
+            multiHarness ? "Session usage by harness" : "Session budget"
+          }
+        >
+          <div className="label">
+            {multiHarness ? "This session · by harness" : "This session"}
+          </div>
+          {multiHarness ? (
+            <>
+              <ul className="session-harness-list">
+                {byHarness.map((row) => {
+                  const provider = row.provider as ProviderKind;
+                  const tok = formatSessionTokens(row);
+                  return (
+                    <li key={row.provider} className="session-harness-row">
+                      <span className="session-harness-id">
+                        <HarnessLogo provider={provider} size={14} />
+                        <span className="session-harness-label">
+                          {row.label}
+                        </span>
+                      </span>
+                      <span className="session-harness-figures">
+                        <span className="session-harness-primary">
+                          {formatHarnessPrimary(row)}
+                        </span>
+                        {row.sessionSpent != null && tok ? (
+                          <span className="session-harness-secondary">
+                            {tok}
+                          </span>
+                        ) : row.sessionPercent != null ? (
+                          <span className="session-harness-secondary">
+                            {row.sessionPercent}%
+                          </span>
+                        ) : null}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="hint">
+                {usage?.source === "stub" || usage?.source === "deep_link_only"
+                  ? "Stub until adapters · "
+                  : ""}
+                {onOpenUsage ? (
+                  <button
+                    type="button"
+                    className="linkish"
+                    onClick={() => onOpenUsage(null)}
+                  >
+                    See usage
+                  </button>
+                ) : null}
+              </p>
+            </>
+          ) : hasSessionBudget ? (
             <>
               <div className="value">
                 {sessionSpent != null ? (
@@ -513,6 +596,8 @@ export function ChatShell({
                     {currency === "USD" ? "$" : `${currency} `}
                     {sessionSpent.toFixed(2)}
                   </span>
+                ) : formatSessionTokens(usage ?? {}) ? (
+                  <span>{formatSessionTokens(usage ?? {})}</span>
                 ) : (
                   <span>—</span>
                 )}

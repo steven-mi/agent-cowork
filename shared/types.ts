@@ -323,6 +323,27 @@ export interface AppState {
   configurations: AgentConfiguration[];
 }
 
+export type UsageSource =
+  | "vendor_admin"
+  | "session_stream"
+  | "deep_link_only"
+  | "stub";
+
+export type UsageConfidence = "high" | "low";
+
+/** One harness's share of usage inside a single chat session. */
+export interface SessionHarnessUsage {
+  provider: ProviderKind;
+  label: string;
+  tokensIn?: number;
+  tokensOut?: number;
+  sessionSpent?: number;
+  sessionPercent?: number;
+  currency?: string;
+  source: UsageSource;
+  confidence: UsageConfidence;
+}
+
 export interface UsageSnapshot {
   asOf: string;
   spent?: number;
@@ -335,10 +356,15 @@ export interface UsageSnapshot {
   /** Session share of the harness envelope, 0–100. */
   sessionPercent?: number;
   currency?: string;
-  source: "vendor_admin" | "session_stream" | "deep_link_only" | "stub";
-  confidence: "high" | "low";
+  source: UsageSource;
+  confidence: UsageConfidence;
   vendorLabel?: string;
   message: string;
+  /**
+   * Present when this chat used more than one harness — header shows a
+   * per-harness breakdown instead of the single session meter.
+   */
+  byHarness?: SessionHarnessUsage[];
 }
 
 export interface AdapterStatus {
