@@ -247,22 +247,16 @@ export function ConfigSidebar({
     function onKey(e: KeyboardEvent) {
       const key = e.key.toLowerCase();
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod || e.altKey) return;
-      // Cmd/Ctrl+K — Search (no Shift).
-      if (!e.shiftKey && key === "k") {
+      if (!mod || e.altKey || e.shiftKey) return;
+      // Cmd/Ctrl+K — Search.
+      if (key === "k") {
         e.preventDefault();
         setSearchOpen(true);
-        return;
-      }
-      // Cmd/Ctrl+Shift+O — New chat (avoids browser ⌘N / ⌘⇧N chrome).
-      if (e.shiftKey && key === "o") {
-        e.preventDefault();
-        void createNew();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [createNew]);
+  }, []);
 
   async function deleteChat(id: string, name: string) {
     if (!confirm(`Delete “${name}”?`)) return;
@@ -494,24 +488,11 @@ export function ConfigSidebar({
         <button
           type="button"
           className="btn primary new-chat-btn"
-          title={
-            typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
-              ? "New chat (⌘⇧O)"
-              : "New chat (Ctrl+Shift+O)"
-          }
-          aria-label={
-            typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
-              ? "New chat (⌘⇧O)"
-              : "New chat (Ctrl+Shift+O)"
-          }
+          title="New chat"
+          aria-label="New chat"
           onClick={() => void createNew()}
         >
           <span>New</span>
-          <kbd aria-hidden>
-            {typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
-              ? "⌘⇧O"
-              : "Ctrl+Shift+O"}
-          </kbd>
         </button>
       </div>
 
