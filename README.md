@@ -5,10 +5,10 @@
 <table>
   <tr>
     <td valign="middle">
-      <img src="docs/logo.svg" alt="" width="40" height="40" />
-    </td>
-    <td valign="middle">
-      <h1>Agent Cowork</h1>
+      <h1>
+        <img src="docs/logo.svg" alt="" width="40" height="40" />
+        Agent Cowork
+      </h1>
     </td>
     <td valign="middle">
       One desk for every harness — switch for price and power without leaving the thread.
