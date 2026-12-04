@@ -186,6 +186,7 @@ export function ConfigSidebar({
   }, []);
 
   async function createNew() {
+    // Backend reuses an empty draft for this harness when one exists.
     const config = await api.createConfiguration(defaultProvider);
     onCreated(config);
     selectChat(config.id);

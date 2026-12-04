@@ -126,6 +126,10 @@ def apply_model_to_configuration(
     return next_cfg
 
 
+def default_configuration_name(provider: str) -> str:
+    return f"{PROVIDER_LABELS.get(provider, provider)} config"
+
+
 def create_blank_configuration(
     provider: str,
     name: str | None = None,
@@ -134,7 +138,7 @@ def create_blank_configuration(
     t = _now()
     config: dict[str, Any] = {
         "id": str(uuid.uuid4()),
-        "name": name or f"{PROVIDER_LABELS.get(provider, provider)} config",
+        "name": name or default_configuration_name(provider),
         "provider": provider,
         "enabled": True,
         "authMode": "subscription_login",
@@ -155,6 +159,135 @@ def create_blank_configuration(
     return config
 
 
+def _parse_ts(raw: Any) -> float:
+    if not raw:
+        return 0.0
+    try:
+        return datetime.fromisoformat(str(raw).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _is_default_named(config: dict[str, Any]) -> bool:
+    provider = str(config.get("provider") or "")
+    name = str(config.get("name") or "").strip()
+    return name == default_configuration_name(provider) or name.endswith(" config")
+
+
+def find_empty_configuration(
+    provider: str,
+    *,
+    workspace_path: str | None = None,
+    state: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Return the best reusable empty (zero-message) config for a harness."""
+    from .sessions import session_message_count
+
+    root = state if state is not None else load_state()
+    want = (workspace_path or "").strip()
+    empties: list[dict[str, Any]] = []
+    for config in root.get("configurations") or []:
+        if not isinstance(config, dict):
+            continue
+        if config.get("provider") != provider or not config.get("id"):
+            continue
+        if session_message_count(str(config["id"])) == 0:
+            empties.append(config)
+    if not empties:
+        return None
+
+    def rank(config: dict[str, Any]) -> tuple[int, float]:
+        ws = str(config.get("workspacePath") or "").strip()
+        workspace_match = 1 if want and ws == want else 0
+        ts = _parse_ts(config.get("updatedAt") or config.get("createdAt"))
+        return (workspace_match, ts)
+
+    return max(empties, key=rank)
+
+
+def get_or_create_configuration(
+    provider: str,
+    name: str | None = None,
+    workspace_path: str | None = None,
+) -> dict[str, Any]:
+    """Reuse an empty draft for this harness when possible; otherwise create one.
+
+    Stops New chat from stacking blank “Claude Code config” rows in Settings.
+    """
+    if provider not in SUPPORTED_PROVIDERS:
+        raise ValueError(f"unsupported provider: {provider}")
+    state = load_state()
+    existing = find_empty_configuration(
+        provider, workspace_path=workspace_path, state=state
+    )
+    if existing is not None:
+        next_cfg = deepcopy(existing)
+        # Keep existing names for reused drafts (imported / custom).
+        if workspace_path is not None:
+            want = workspace_path.strip() or None
+            have = next_cfg.get("workspacePath") or None
+            if want != have:
+                if want:
+                    next_cfg["workspacePath"] = want
+                else:
+                    next_cfg.pop("workspacePath", None)
+                return upsert_configuration(next_cfg)
+        return next_cfg
+
+    config = create_blank_configuration(provider, name, workspace_path=workspace_path)
+    return upsert_configuration(config)
+
+
+def dedupe_empty_configurations() -> dict[str, Any]:
+    """Keep one empty default-named draft per harness; drop the rest.
+
+    Preserves chats with messages, imported profiles, and custom-named empties.
+    Returns ``{state, removedIds}``.
+    """
+    from .sessions import delete_session, session_message_count
+
+    state = load_state()
+    configs: list[dict[str, Any]] = list(state.get("configurations") or [])
+    # provider -> empty default-named drafts
+    spam: dict[str, list[dict[str, Any]]] = {}
+
+    for config in configs:
+        if not isinstance(config, dict) or not config.get("id"):
+            continue
+        cid = str(config["id"])
+        provider = str(config.get("provider") or "")
+        has_messages = session_message_count(cid) > 0
+        imported = bool(config.get("importedFrom"))
+        if has_messages or imported or not _is_default_named(config):
+            continue
+        spam.setdefault(provider, []).append(config)
+
+    removed_ids: list[str] = []
+    for group in spam.values():
+        group.sort(
+            key=lambda c: _parse_ts(c.get("updatedAt") or c.get("createdAt")),
+            reverse=True,
+        )
+        for duplicate in group[1:]:
+            removed_ids.append(str(duplicate["id"]))
+
+    if not removed_ids:
+        return {"state": state, "removedIds": []}
+
+    removed_set = set(removed_ids)
+    # Preserve original relative order among survivors.
+    state["configurations"] = [
+        c for c in configs if str(c.get("id")) not in removed_set
+    ]
+    save_state(state)
+
+    for cid in removed_ids:
+        delete_secret(f"{cid}-apiKey")
+        delete_secret(f"{cid}-adminKey")
+        delete_session(cid)
+    return {"state": load_state(), "removedIds": removed_ids}
+
+
 def update_active_workspace(raw: str | None) -> dict[str, Any]:
     """Persist active workspace path (or clear). Returns updated state."""
     from .workspace import set_active_workspace
@@ -173,10 +306,19 @@ def complete_first_run(reuse_provider_ids: list[str]) -> dict[str, Any]:
     hits = detect_vendor_configs()
     reuse = set(reuse_provider_ids)
     reused: list[str] = []
+    existing_providers = {
+        c.get("provider")
+        for c in (state.get("configurations") or [])
+        if isinstance(c, dict) and c.get("provider")
+    }
 
     for hit in hits:
         provider = hit["provider"]
         if provider not in reuse:
+            continue
+        # Don't stack a second imported profile for the same harness.
+        if provider in existing_providers:
+            reused.append(provider)
             continue
         config = create_blank_configuration(provider, hit.get("suggestedName"))
         config["settings"] = {**config["settings"], **(hit.get("previewSettings") or {})}
@@ -188,12 +330,14 @@ def complete_first_run(reuse_provider_ids: list[str]) -> dict[str, Any]:
             "via": "local_cli",
         }
         state["configurations"].append(config)
+        existing_providers.add(provider)
         reused.append(provider)
 
     state["meta"]["firstRunCompleted"] = True
     state["meta"]["reusedProviders"] = reused
     save_state(state)
-    return state
+    # Clean any empty default drafts that may have been created before first-run.
+    return dedupe_empty_configurations()["state"]
 
 
 def upsert_configuration(config: dict[str, Any]) -> dict[str, Any]:

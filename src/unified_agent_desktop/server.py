@@ -28,8 +28,9 @@ from .store import (
     apply_model_to_configuration,
     clear_secret,
     complete_first_run,
-    create_blank_configuration,
+    dedupe_empty_configurations,
     delete_configuration,
+    get_or_create_configuration,
     harness_budget_summary,
     load_state,
     remembered_harness_model,
@@ -146,13 +147,26 @@ def create_app() -> FastAPI:
 
     @app.post("/api/configurations/new")
     def new_configuration(body: NewConfigBody) -> dict[str, Any]:
+        """Reuse an empty draft for this harness when possible; else create one."""
         if body.provider not in SUPPORTED_PROVIDERS:
             raise HTTPException(400, "unsupported provider")
         active = get_active_workspace(load_state())
-        config = create_blank_configuration(
-            body.provider, body.name, workspace_path=active
-        )
-        return upsert_configuration(config)
+        try:
+            return get_or_create_configuration(
+                body.provider, body.name, workspace_path=active
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/configurations/dedupe")
+    def dedupe_configurations() -> dict[str, Any]:
+        """Drop stacked empty default drafts; keep one per harness."""
+        result = dedupe_empty_configurations()
+        return {
+            "ok": True,
+            "removedIds": result["removedIds"],
+            "state": result["state"],
+        }
 
     @app.get("/api/workspace")
     def workspace_get() -> dict[str, Any]:
