@@ -175,18 +175,22 @@ export default function App() {
             configs={state.configurations}
             dataDir={dataDir}
             identity={identity}
+            editingConfig={editing}
             onEditConfig={(id) => {
-              setView("chat");
+              // Stay in Settings — never navigate to chat for harness setup.
               setEditingId(id);
-              setSelectedId(id);
             }}
+            onCloseEditor={() => setEditingId(null)}
             onDeleted={(id) => {
               setEditingId((prev) => (prev === id ? null : prev));
               setSelectedId((prev) => (prev === id ? null : prev));
               void refresh();
             }}
             onStateRefresh={() => void refresh()}
-            onClose={() => setView("chat")}
+            onClose={() => {
+              setEditingId(null);
+              setView("chat");
+            }}
           />
         ) : (
           <>

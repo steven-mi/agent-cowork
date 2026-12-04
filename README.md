@@ -6,7 +6,7 @@
 
 Harnesses are becoming commodities; power users want to optimize for price. **Agent Cowork** bridges that gap — use all your powerful agents, cross-compatible with each other, in a single tool for your project.
 
-A CLI (`uad` / `agent-cowork`) that serves a browser UI for **Claude Code**, **OpenAI Codex**, **Cursor**, and **Google Antigravity** on the host where you install it.
+A CLI (`uad` / `agent-cowork`) that serves a browser UI for **Claude Code**, **OpenAI Codex**, **Cursor**, **Google Antigravity**, and **Pi** on the host where you install it.
 
 ## Recommended setup
 
@@ -14,7 +14,7 @@ Run Agent Cowork on an always-on machine (e.g. a Mac Mini) and open the UI from 
 
 ## What you get
 
-- **Unified chat** across Claude Code, Codex, Cursor, and Antigravity
+- **Unified chat** across Claude Code, Codex, Cursor, Antigravity, and Pi
 - **Budgets** — keep spending visible while you switch harnesses
 - **Session history** — chats persist on the host; switch harnesses without losing the thread
 - **Delete chats** — remove a thread from Recent/Projects; empty drafts stay out of those lists

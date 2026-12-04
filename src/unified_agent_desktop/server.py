@@ -125,7 +125,7 @@ def create_app() -> FastAPI:
 
     @app.get("/api/harnesses")
     def harnesses_overview() -> dict[str, Any]:
-        """All supported harnesses with Enabled / Not enabled for Settings."""
+        """All supported harnesses with Not Configured / Deactivated / Active."""
         return harness_overview()
 
     @app.get("/api/state")
@@ -154,7 +154,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/configurations/new")
     def new_configuration(body: NewConfigBody) -> dict[str, Any]:
-        """Reuse an empty draft for this harness when possible; else create one."""
+        """Return the single profile for this harness (create if missing)."""
         if body.provider not in SUPPORTED_PROVIDERS:
             raise HTTPException(400, "unsupported provider")
         active = get_active_workspace(load_state())
@@ -167,7 +167,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/configurations/dedupe")
     def dedupe_configurations() -> dict[str, Any]:
-        """Drop stacked empty default drafts; keep one per harness."""
+        """Keep exactly one configuration per harness."""
         result = dedupe_empty_configurations()
         return {
             "ok": True,

@@ -426,11 +426,26 @@ def discover_antigravity(config: dict[str, Any] | None = None) -> dict[str, Any]
     return _fallback("antigravity", query=query, error=err)
 
 
+def discover_pi(config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Pi switches models interactively (`/model`); fall back to static catalog."""
+    binary = _resolve_binary(config, "pi")
+    query = "pi (interactive /model)"
+    if not binary:
+        return _fallback("pi", query=query, error="pi not on PATH")
+    # Pi has no stable machine-readable models list yet — keep catalog + note CLI.
+    result = _fallback("pi", query=query, error=None)
+    result["source"] = "pi_static"
+    result["live"] = False
+    result["query"] = f"{Path(binary).name} /model"
+    return result
+
+
 _DISCOVERERS = {
     "claude-code": discover_claude_code,
     "codex": discover_codex,
     "cursor": discover_cursor,
     "antigravity": discover_antigravity,
+    "pi": discover_pi,
 }
 
 

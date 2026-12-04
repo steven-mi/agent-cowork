@@ -1,18 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import {
-  PROVIDER_LABELS,
+  HARNESS_SETUP_INSTRUCTIONS,
   type AgentConfiguration,
   type HarnessOverviewRow,
   type HostIdentity,
   type ProviderKind,
 } from "../../../shared/types";
+import { ConfigEditor } from "./ConfigEditor";
+import { HarnessLogo } from "./HarnessLogo";
 
 interface Props {
   configs: AgentConfiguration[];
   dataDir: string;
   identity: HostIdentity | null;
+  editingConfig: AgentConfiguration | null;
   onEditConfig: (id: string) => void;
+  onCloseEditor: () => void;
   onDeleted: (id: string) => void;
   onStateRefresh: () => void;
   onClose: () => void;
@@ -22,17 +26,23 @@ export function SettingsPage({
   configs,
   dataDir,
   identity,
+  editingConfig,
   onEditConfig,
+  onCloseEditor,
   onDeleted,
   onStateRefresh,
   onClose,
 }: Props) {
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [deduping, setDeduping] = useState(false);
-  const [dedupeNote, setDedupeNote] = useState<string | null>(null);
   const [harnesses, setHarnesses] = useState<HarnessOverviewRow[] | null>(null);
   const [harnessBusy, setHarnessBusy] = useState<ProviderKind | null>(null);
   const [harnessNote, setHarnessNote] = useState<string | null>(null);
+
+  const refreshOverview = () => {
+    void api
+      .harnessOverview()
+      .then((overview) => setHarnesses(overview.rows))
+      .catch(() => setHarnesses([]));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -49,44 +59,44 @@ export function SettingsPage({
     };
   }, [configs]);
 
-  async function deleteConfig(id: string, name: string) {
-    if (!confirm(`Delete “${name}”?`)) return;
-    setDeletingId(id);
-    setDedupeNote(null);
-    try {
-      await api.deleteConfiguration(id);
-      onDeleted(id);
-    } finally {
-      setDeletingId(null);
-    }
-  }
+  useEffect(() => {
+    let cancelled = false;
+    // Collapse any stacked profiles when Settings opens.
+    void api
+      .dedupeConfigurations()
+      .then((result) => {
+        if (!cancelled && result.removedIds.length > 0) onStateRefresh();
+      })
+      .catch(() => {
+        /* ignore */
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once on open
+  }, []);
 
-  async function dedupe() {
-    setDeduping(true);
-    setDedupeNote(null);
-    try {
-      const result = await api.dedupeConfigurations();
-      const n = result.removedIds.length;
-      setDedupeNote(
-        n === 0
-          ? "No empty duplicates to remove."
-          : `Removed ${n} empty duplicate${n === 1 ? "" : "s"}.`,
-      );
-      onStateRefresh();
-    } catch (err) {
-      setDedupeNote(err instanceof Error ? err.message : String(err));
-    } finally {
-      setDeduping(false);
-    }
-  }
+  const editingRow = useMemo(() => {
+    if (!editingConfig || !harnesses) return null;
+    return harnesses.find((r) => r.provider === editingConfig.provider) ?? null;
+  }, [editingConfig, harnesses]);
 
-  async function setupHarness(provider: ProviderKind) {
-    setHarnessBusy(provider);
+  async function openHarness(row: HarnessOverviewRow) {
+    setHarnessBusy(row.provider);
     setHarnessNote(null);
     try {
-      const config = await api.createConfiguration(provider);
-      onStateRefresh();
-      onEditConfig(config.id);
+      if (row.status === "not_configured") {
+        const config = await api.createConfiguration(row.provider);
+        onStateRefresh();
+        onEditConfig(config.id);
+      } else if (row.configId) {
+        onEditConfig(row.configId);
+      } else {
+        const config = await api.createConfiguration(row.provider);
+        onStateRefresh();
+        onEditConfig(config.id);
+      }
+      refreshOverview();
     } catch (err) {
       setHarnessNote(err instanceof Error ? err.message : String(err));
     } finally {
@@ -94,9 +104,63 @@ export function SettingsPage({
     }
   }
 
-  function openHarness(provider: ProviderKind) {
-    const match = configs.find((c) => c.provider === provider);
-    if (match) onEditConfig(match.id);
+  if (editingConfig) {
+    const setup =
+      editingRow?.setupInstructions ??
+      HARNESS_SETUP_INSTRUCTIONS[editingConfig.provider] ??
+      [];
+    const deactivated = editingConfig.enabled === false;
+    return (
+      <main className="settings-page">
+        <header className="settings-top">
+          <div>
+            <h2>Settings</h2>
+            <p className="support">
+              {editingRow?.label ?? editingConfig.name} profile
+            </p>
+          </div>
+          <button type="button" className="btn ghost" onClick={onCloseEditor}>
+            Back
+          </button>
+        </header>
+        <div className="settings-body settings-body-editor">
+          {deactivated ? (
+            <div className="settings-banner warn">
+              <strong>Deactivated</strong>
+              <span>
+                Enable this harness to use it in chat. Your profile stays on
+                this Mac.
+              </span>
+            </div>
+          ) : null}
+          {setup.length > 0 && editingRow?.status !== "active" ? (
+            <div className="settings-setup">
+              <h3>Setup</h3>
+              <ol>
+                {setup.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+          <ConfigEditor
+            config={editingConfig}
+            variant="settings"
+            onSaved={() => {
+              onStateRefresh();
+              refreshOverview();
+            }}
+            onDeleted={() => {
+              const id = editingConfig.id;
+              onCloseEditor();
+              onDeleted(id);
+              refreshOverview();
+            }}
+            onClose={onCloseEditor}
+          />
+        </div>
+      </main>
+    );
   }
 
   return (
@@ -104,7 +168,7 @@ export function SettingsPage({
       <header className="settings-top">
         <div>
           <h2>Settings</h2>
-          <p className="support">App preferences and configuration entry points.</p>
+          <p className="support">App preferences and harness profiles.</p>
         </div>
         <button type="button" className="btn ghost" onClick={onClose}>
           Done
@@ -115,8 +179,9 @@ export function SettingsPage({
         <section className="settings-section">
           <h3>Harnesses</h3>
           <p className="settings-lede">
-            Coding agents available in Agent Cowork. Enabled ones appear in the
-            chat harness selector.
+            One profile per coding agent. Active harnesses appear in the chat
+            selector; Not Configured and Deactivated open setup here — never
+            chat.
           </p>
           <div className="settings-group">
             {harnesses === null ? (
@@ -133,25 +198,23 @@ export function SettingsPage({
                         type="button"
                         className="settings-harness-row"
                         disabled={busy}
-                        onClick={() => {
-                          if (row.enabled) openHarness(row.provider);
-                          else void setupHarness(row.provider);
-                        }}
+                        onClick={() => void openHarness(row)}
                       >
-                        <span className="settings-harness-copy">
-                          <span className="name">{row.label}</span>
-                          <span className="detail">{row.detail}</span>
+                        <span className="settings-harness-leading">
+                          <span className="settings-harness-logo" aria-hidden>
+                            <HarnessLogo provider={row.provider} size={18} />
+                          </span>
+                          <span className="settings-harness-copy">
+                            <span className="name">{row.label}</span>
+                            <span className="detail">{row.detail}</span>
+                          </span>
                         </span>
                         <span
-                          className={`settings-harness-status ${
-                            row.enabled ? "on" : "off"
-                          }`}
+                          className={`settings-harness-status ${row.status}`}
                         >
                           {busy
-                            ? "Setting up…"
-                            : row.enabled
-                              ? "Enabled"
-                              : "Not enabled"}
+                            ? "Opening…"
+                            : row.statusLabel}
                         </span>
                       </button>
                     </li>
@@ -168,7 +231,8 @@ export function SettingsPage({
         <section className="settings-section">
           <h3>This computer</h3>
           <p className="settings-lede">
-            Local identity for Agent Cowork on this machine. Nothing is synced remotely.
+            Local identity for Agent Cowork on this machine. Nothing is synced
+            remotely.
           </p>
           <div className="settings-group">
             <div className="settings-identity">
@@ -204,86 +268,10 @@ export function SettingsPage({
         </section>
 
         <section className="settings-section">
-          <h3>Configurations</h3>
-          <p className="settings-lede">
-            Open a harness profile to edit auth, binary path, workspace, and usage
-            preferences. New chat reuses one empty draft per harness.
-          </p>
-          <div className="settings-group">
-            {configs.length === 0 ? (
-              <p className="muted" style={{ padding: "14px 16px", margin: 0 }}>
-                No configurations yet. Enable a harness above, or use New in the
-                sidebar.
-              </p>
-            ) : (
-              <ul className="settings-config-list">
-                {configs.map((c) => (
-                  <li
-                    key={c.id}
-                    className={`settings-config-item ${deletingId === c.id ? "deleting" : ""}`}
-                  >
-                    <button
-                      type="button"
-                      className="settings-config-row"
-                      onClick={() => onEditConfig(c.id)}
-                    >
-                      <span className="name">{c.name}</span>
-                      <span className="meta">{PROVIDER_LABELS[c.provider]}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="settings-config-delete"
-                      aria-label={`Delete ${c.name}`}
-                      title="Delete"
-                      disabled={deletingId === c.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void deleteConfig(c.id, c.name);
-                      }}
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden
-                      >
-                        <path d="M3 6h18" />
-                        <path d="M8 6V4h8v2" />
-                        <path d="M19 6l-1 14H6L5 6" />
-                        <path d="M10 11v6" />
-                        <path d="M14 11v6" />
-                      </svg>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          {configs.length > 1 ? (
-            <div className="settings-config-actions">
-              <button
-                type="button"
-                className="btn"
-                disabled={deduping}
-                onClick={() => void dedupe()}
-              >
-                {deduping ? "Cleaning…" : "Remove empty duplicates"}
-              </button>
-              {dedupeNote ? <p className="muted settings-dedupe-note">{dedupeNote}</p> : null}
-            </div>
-          ) : null}
-        </section>
-
-        <section className="settings-section">
           <h3>Preferences</h3>
           <p className="settings-lede">
-            Harness selection lives next to the composer. Budgets stay quiet until
-            Admin APIs or session adapters report live figures.
+            Harness selection lives next to the composer. Budgets stay quiet
+            until Admin APIs or session adapters report live figures.
           </p>
           <div className="settings-group">
             <div className="settings-pref-row">
