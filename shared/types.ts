@@ -117,7 +117,15 @@ export interface HarnessModelDiscovery {
   query?: string;
   live?: boolean;
   error?: string | null;
+  /** True when options came from the on-disk daily cache. */
+  cached?: boolean;
+  /** ISO timestamp when the catalog was last fetched (live or cached). */
+  fetchedAt?: string | null;
+  cacheTtlSeconds?: number;
 }
+
+/** Fired after Settings “Refresh models” so the chat picker reloads. */
+export const HARNESS_MODELS_REFRESHED_EVENT = "harness-models-refreshed";
 
 /**
  * Offline fallback catalogs. The UI prefers `/api/harness-models/{provider}`

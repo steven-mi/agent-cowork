@@ -29,5 +29,10 @@ def usage_dir() -> Path:
     return data_root() / "usage"
 
 
+def model_cache_dir() -> Path:
+    """Per-harness model catalog cache (daily TTL)."""
+    return data_root() / "model-cache"
+
+
 def home(*parts: str) -> Path:
     return Path.home().joinpath(*parts)
