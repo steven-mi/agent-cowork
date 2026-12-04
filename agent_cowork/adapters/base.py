@@ -129,8 +129,15 @@ def stream_adapter(
     *,
     config: dict[str, Any] | None = None,
     timeout: float | None = 600.0,
+    configuration_id: str | None = None,
+    prefer_live: bool = True,
 ) -> Iterator[dict[str, Any]]:
-    """Yield live status/delta events, then a final ``done`` event with the reply."""
+    """Yield live status/delta events, then a final ``done`` event with the reply.
+
+    Prefer a long-lived stdin process when the harness supports it and a chat
+    id is available. Otherwise oneshot stream-json (optionally with native
+    ``--resume`` / ``--conversation`` when ``config.conversationId`` is set).
+    """
     status = get_adapter_status(provider, config)
     if not status.get("available"):
         yield {
@@ -145,6 +152,43 @@ def stream_adapter(
         return
 
     harness = get_harness(provider)
+
+    # Long-lived process per chat+harness when the CLI supports stdin multi-turn.
+    if (
+        prefer_live
+        and configuration_id
+        and harness is not None
+        and harness.supports_live_stdin
+    ):
+        from .live import stream_live_turn
+
+        live_done: dict[str, Any] | None = None
+        for event in stream_live_turn(
+            configuration_id=configuration_id,
+            provider=provider,
+            prompt=prompt,
+            config=config,
+            timeout=timeout,
+        ):
+            if event.get("type") == "done":
+                live_done = event
+                continue
+            yield event
+        if live_done is not None:
+            err = str(live_done.get("error") or "")
+            start_failed = any(
+                tip in err
+                for tip in (
+                    "Failed to start",
+                    "Failed to write",
+                    "is not running",
+                )
+            )
+            if live_done.get("ok") or not start_failed:
+                yield {**live_done, "adapter": status}
+                return
+            # Otherwise fall through to oneshot stream / resume.
+
     cmd = _build_stream_command(provider, prompt, config)
     if not cmd:
         result = run_adapter(provider, prompt, config=config, timeout=timeout)

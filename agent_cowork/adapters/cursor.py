@@ -11,6 +11,7 @@ from typing import Any
 
 from .cli_model import append_model_flag
 from .protocol import Harness
+from .session_ids import conversation_id_from_config, extract_conversation_id
 from .spawn import (
     extract_text_payload,
     is_conversation_only,
@@ -134,7 +135,15 @@ def _supports(binary: str, flag: str) -> bool:
     help_text = _help_text(binary)
     if not help_text.strip():
         # Unknown binary help — only allow the oldest common flags.
-        return flag in {"--print", "-p", "--output-format", "--force", "-f"}
+        return flag in {
+            "--print",
+            "-p",
+            "--output-format",
+            "--force",
+            "-f",
+            "--resume",
+            "--continue",
+        }
     return _help_mentions(help_text, flag)
 
 
@@ -191,6 +200,11 @@ def build_command(
     # Always pass an explicit workspace — project folder or empty no-folder dir.
     if _supports(binary, "--workspace"):
         cmd.extend(["--workspace", resolve_run_cwd(cfg)])
+
+    # Cursor has no multi-turn stdin API — resume the prior chat id per turn.
+    conversation_id = conversation_id_from_config(cfg)
+    if conversation_id and _supports(binary, "--resume"):
+        cmd.extend(["--resume", conversation_id])
 
     # Final safety: strip banned flags if anything reintroduced them.
     cmd = [part for part in cmd if part not in _BANNED_FLAGS]
@@ -279,18 +293,34 @@ def run_oneshot(
         env=_cursor_env(config),
     )
     text = extract_text_payload(result.get("text") or "")
-    return {
+    conversation_id = None
+    stdout = str(result.get("stdout") or result.get("text") or "")
+    if stdout.strip().startswith("{"):
+        try:
+            import json
+
+            payload = json.loads(stdout)
+        except (json.JSONDecodeError, ValueError):
+            payload = None
+        if isinstance(payload, dict):
+            conversation_id = extract_conversation_id(payload)
+    out = {
         **result,
         "ok": bool(result.get("ok")) and bool(text),
         "text": text,
         "provider": "cursor",
     }
+    if conversation_id:
+        out["conversationId"] = conversation_id
+    return out
 
 
 class CursorHarness(Harness):
     """Harness plugin entry for Cursor Agent CLI."""
 
     id = "cursor"
+    # No long-lived stdin API — oneshot ``--resume <chatId>`` between turns.
+    supports_oneshot_resume = True
 
     def status(self, config: dict[str, Any] | None = None) -> dict[str, Any]:
         return adapter_status(config)

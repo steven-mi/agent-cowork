@@ -94,6 +94,7 @@ def test_cursor_thinking_deltas_skip_empty() -> None:
 
 def test_codex_reasoning_and_agent_message_items() -> None:
     line = (
+        '{"type":"thread.started","thread_id":"thr-1"}'
         '{"type":"turn.started"}'
         '{"type":"item.completed","item":{"id":"item_0","type":"reasoning",'
         '"text":"Plan the answer"}}'
@@ -106,6 +107,8 @@ def test_codex_reasoning_and_agent_message_items() -> None:
     thinking = [e for e in events if e.get("type") == "thinking"]
     deltas = [e for e in events if e.get("type") == "delta"]
     usage = [e for e in events if e.get("type") == "usage"]
+    assert any(e.get("conversationId") == "thr-1" for e in events)
+    assert any(e.get("type") == "turn_complete" for e in events)
     assert thinking == [
         {"type": "thinking", "text": "Plan the answer", "block": True}
     ]

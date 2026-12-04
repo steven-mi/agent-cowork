@@ -104,7 +104,7 @@ def test_mid_stream_harness_switch_survives_assistant_append(
     claude = _enable("claude-code")
     _enable("codex")
 
-    def fake_stream(provider, prompt, config=None, timeout=None):
+    def fake_stream(provider, prompt, config=None, timeout=None, **_kwargs):
         # Mid-stream switch while the old harness is still producing output.
         switched = client.post(
             f"/api/sessions/{claude['id']}/switch-harness",

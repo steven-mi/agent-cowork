@@ -7,6 +7,7 @@ Do not add unused abstract methods; extend only when a second harness needs it.
 
 from __future__ import annotations
 
+import json
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from copy import deepcopy
@@ -105,6 +106,10 @@ class Harness(ABC):
     core: bool = False
     #: Whether live chat can stream NDJSON / JSONL from the CLI.
     supports_stream_json: bool = True
+    #: Long-lived stdin session (``--input-format stream-json``). Prefer over oneshot resume.
+    supports_live_stdin: bool = False
+    #: Oneshot ``--resume`` / ``--conversation`` / ``exec resume`` between turns.
+    supports_oneshot_resume: bool = False
     capabilities: HarnessCapabilities = HarnessCapabilities()
     setup_instructions: tuple[str, ...] = ()
     model_cli: ModelCliMeta = ModelCliMeta(flag="--model", wired=True)
@@ -158,6 +163,39 @@ class Harness(ABC):
         """Optional env overrides for streaming spawns (e.g. Cursor API key)."""
         _ = config
         return None
+
+    def live_fingerprint(self, config: dict[str, Any] | None = None) -> tuple[Any, ...]:
+        """Values that force a live process restart when they change."""
+        cfg = config or {}
+        settings = cfg.get("settings") or {}
+        return (
+            self.id,
+            str(cfg.get("model") or ""),
+            str(cfg.get("mode") or settings.get("mode") or ""),
+            str(cfg.get("workspacePath") or ""),
+            str(settings.get("cliPath") or settings.get("agentPath") or ""),
+        )
+
+    def build_live_command(
+        self, *, config: dict[str, Any] | None = None
+    ) -> list[str]:
+        """Argv for a long-lived stdin session (no per-turn prompt on argv)."""
+        _ = config
+        return []
+
+    def format_live_user_message(
+        self, prompt: str, *, config: dict[str, Any] | None = None
+    ) -> str:
+        """One NDJSON line written to a live process stdin for this user turn."""
+        _ = config
+        return json.dumps(
+            {"type": "user", "message": {"role": "user", "content": prompt}}
+        )
+
+    def is_live_turn_complete(self, payload: dict[str, Any]) -> bool:
+        """True when a parsed stdout JSON object ends the current live turn."""
+        _ = payload
+        return False
 
     def format_error(self, error: str | None) -> str | None:
         """Rewrite a raw CLI error, or return ``None`` for the default message."""

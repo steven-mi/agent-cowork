@@ -62,6 +62,16 @@ def test_antigravity_build_command_resumes_conversation() -> None:
     assert "--continue" not in cmd
 
 
+def test_antigravity_live_command_uses_stdin_stream() -> None:
+    from agent_cowork.adapters.antigravity import build_live_command
+
+    cmd = build_live_command(config={"settings": {"cliPath": "agy"}})
+    assert cmd[0] == "agy"
+    assert "--input-format" in cmd and "stream-json" in cmd
+    assert "--output-format" in cmd
+    assert "-p" not in cmd
+
+
 def test_antigravity_build_command_omits_default_model() -> None:
     cmd = build_command("hello", config={"model": "default", "settings": {}})
     assert "--model" not in cmd

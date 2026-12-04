@@ -247,6 +247,12 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
         )
         if usage_evt:
             events.append(usage_evt)
+        events.append(
+            {
+                "type": "turn_complete",
+                **({"conversationId": conversation_id} if conversation_id else {}),
+            }
+        )
         return events
 
     # Codex exec --json: item.*/turn.*/thread.* JSONL events.
@@ -291,12 +297,26 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             )
             return events
         return events
-    if kind in {"thread.started", "turn.started"}:
+    if kind == "thread.started":
+        thread_id = str(
+            payload.get("thread_id") or payload.get("session_id") or ""
+        ).strip()
+        out = [
+            {
+                "type": "status",
+                "phase": "starting",
+                "detail": "Codex",
+            }
+        ]
+        if thread_id:
+            out.append({"type": "conversation", "conversationId": thread_id})
+        return out
+    if kind == "turn.started":
         return [
             {
                 "type": "status",
                 "phase": "starting",
-                "detail": "Starting Codex…",
+                "detail": "Codex",
             }
         ]
     if kind in {"turn.completed", "turn.failed"}:
@@ -314,6 +334,8 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 events.append(
                     {"type": "status", "phase": "tool", "detail": detail[:240]}
                 )
+        else:
+            events.append({"type": "turn_complete"})
         return events
 
     # Cursor / Claude-style content deltas
@@ -358,10 +380,31 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
         if text:
             events.append({"type": "delta", "text": text, "replace": False})
     elif kind in {"result", "final", "completed", "done"}:
+        conversation_id = str(
+            payload.get("session_id")
+            or payload.get("conversation_id")
+            or payload.get("thread_id")
+            or ""
+        ).strip()
+        if conversation_id:
+            events.append(
+                {"type": "conversation", "conversationId": conversation_id}
+            )
         result = payload.get("result")
         if isinstance(result, str) and result.strip():
             events.append({"type": "delta", "text": result.strip(), "replace": True})
         elif isinstance(result, dict):
+            nested_id = str(
+                result.get("session_id")
+                or result.get("conversation_id")
+                or result.get("thread_id")
+                or ""
+            ).strip()
+            if nested_id:
+                events.append(
+                    {"type": "conversation", "conversationId": nested_id}
+                )
+                conversation_id = nested_id
             text = (
                 result.get("response")
                 or result.get("text")
@@ -377,6 +420,22 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
         )
         if usage_evt:
             events.append(usage_evt)
+        events.append(
+            {
+                "type": "turn_complete",
+                **({"conversationId": conversation_id} if conversation_id else {}),
+            }
+        )
+    elif kind == "system" and str(payload.get("subtype") or "").lower() == "init":
+        # Cursor stream-json init carries session_id for --resume.
+        conversation_id = str(payload.get("session_id") or "").strip()
+        model = str(payload.get("model") or "").strip()
+        detail = model or "Cursor"
+        events.append({"type": "status", "phase": "starting", "detail": detail})
+        if conversation_id:
+            events.append(
+                {"type": "conversation", "conversationId": conversation_id}
+            )
     elif kind in {"message_delta"} and isinstance(payload.get("usage"), dict):
         usage_evt = _usage_event_from_mapping(payload)
         if usage_evt:
