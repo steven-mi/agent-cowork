@@ -59,7 +59,7 @@ export function FirstRun({ onDone }: Props) {
             <span>Agent Cowork</span>
           </h1>
           <p className="lede">
-            Looking for Claude Code, Codex, Cursor, Antigravity, and Pi on this
+            Looking for Claude Code, Codex, Cursor, and Antigravity on this
             machine…
           </p>
         </div>

@@ -7,7 +7,6 @@ unchanged from official public brand / press resources:
 - OpenAI Blossom: https://cdn.openai.com/brand/openai-logos.zip (https://openai.com/brand/)
 - Cursor mark: https://cursor.com/favicon.svg (https://cursor.com/brand)
 - Antigravity icon: https://antigravity.google/press/
-- Pi logo: https://pi.dev/logo.svg (https://pi.dev/press-kit)
 
 Do not imply sponsorship or endorsement. Display proportionally;
 do not crop, recolor (except monochrome variants provided), or alter artwork.

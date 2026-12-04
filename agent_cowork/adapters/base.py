@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any, Callable
 
-from . import antigravity, claude_code, codex, cursor, pi
+from . import antigravity, claude_code, codex, cursor
 from .antigravity import adapter_status as antigravity_adapter_status
 from .antigravity import run_oneshot as antigravity_run
 from .claude_code import adapter_status as claude_code_adapter_status
@@ -12,8 +12,6 @@ from .codex import adapter_status as codex_adapter_status
 from .codex import run_oneshot as codex_run
 from .cursor import adapter_status as cursor_adapter_status
 from .cursor import run_oneshot as cursor_run
-from .pi import adapter_status as pi_adapter_status
-from .pi import run_oneshot as pi_run
 from .spawn import (
     extract_text_payload,
     resolve_run_cwd,
@@ -30,7 +28,6 @@ PROVIDER_ADAPTERS: dict[str, Callable[[dict[str, Any] | None], AdapterStatus]] =
     "codex": codex_adapter_status,
     "cursor": cursor_adapter_status,
     "antigravity": antigravity_adapter_status,
-    "pi": pi_adapter_status,
 }
 
 PROVIDER_RUNNERS: dict[str, AdapterRunner] = {
@@ -38,7 +35,6 @@ PROVIDER_RUNNERS: dict[str, AdapterRunner] = {
     "codex": codex_run,
     "cursor": cursor_run,
     "antigravity": antigravity_run,
-    "pi": pi_run,
 }
 
 # Harnesses that speak NDJSON stream-json on stdout for live chat updates.
@@ -147,8 +143,6 @@ def _build_stream_command(
         )
     if provider == "codex":
         return codex.build_command(prompt, config=cfg)
-    if provider == "pi":
-        return pi.build_command(prompt, config=cfg)
     return None
 
 

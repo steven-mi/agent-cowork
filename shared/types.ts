@@ -2,8 +2,7 @@ export type ProviderKind =
   | "claude-code"
   | "codex"
   | "cursor"
-  | "antigravity"
-  | "pi";
+  | "antigravity";
 
 /** Settings harness lifecycle — one profile per provider. */
 export type HarnessStatus = "not_configured" | "deactivated" | "active";
@@ -200,15 +199,6 @@ export const HARNESS_MODELS: Record<ProviderKind, HarnessModelOption[]> = {
     { id: "gemini-3.6-flash-medium", label: "Gemini 3.6 Flash (Medium)" },
     { id: "gemini-3.1-pro-high", label: "Gemini 3.1 Pro (High)" },
   ],
-  pi: [
-    { id: "default", label: "Default" },
-    { id: "auto", label: "Auto" },
-    { id: "anthropic/claude-opus-5-5", label: "anthropic · claude-opus-5-5" },
-    { id: "anthropic/claude-sonnet-5-5", label: "anthropic · claude-sonnet-5-5" },
-    { id: "openai/gpt-5.4", label: "openai · gpt-5.4" },
-    { id: "openai/gpt-5.3-codex", label: "openai · gpt-5.3-codex" },
-    { id: "google/gemini-3.1-pro", label: "google · gemini-3.1-pro" },
-  ],
 };
 
 export function normalizeHarnessModelId(model?: string | null): string {
@@ -319,11 +309,6 @@ export const HARNESS_SETUP_INSTRUCTIONS: Record<ProviderKind, string[]> = {
     "Sign in via the CLI if prompted (see antigravity.google docs).",
     "Return here to finish the Agent Cowork profile.",
   ],
-  pi: [
-    "Install Pi: `curl -fsSL https://pi.dev/install.sh | sh` (or npm `@earendil-works/pi-coding-agent`).",
-    "Run `pi` in a project folder and use `/login` to connect a model provider.",
-    "Return here to finish the Agent Cowork profile (binary defaults to `pi`).",
-  ],
 };
 
 export interface HarnessOverview {
@@ -392,7 +377,6 @@ export const PROVIDER_LABELS: Record<ProviderKind, string> = {
   codex: "OpenAI Codex",
   cursor: "Cursor",
   antigravity: "Antigravity",
-  pi: "Pi",
 };
 
 /** Core harnesses for first-run / picker defaults. */
@@ -406,7 +390,6 @@ const CORE_HARNESSES: ProviderKind[] = [
 export const PROVIDER_ORDER: ProviderKind[] = [
   ...CORE_HARNESSES,
   "antigravity",
-  "pi",
 ];
 
 /** Active (enabled) harness profiles — appear in the chat selector. */
@@ -449,14 +432,6 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKind, ProviderCapabilities> =
       requiresLocalCli: true,
     },
     antigravity: {
-      interactiveChat: true,
-      configReadWrite: true,
-      usageReadOfficial: false,
-      usageReadSession: true,
-      launchExternal: true,
-      requiresLocalCli: true,
-    },
-    pi: {
       interactiveChat: true,
       configReadWrite: true,
       usageReadOfficial: false,

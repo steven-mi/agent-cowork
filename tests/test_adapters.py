@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 
 from agent_cowork.adapters import get_adapter_status, run_adapter
-from agent_cowork.adapters import claude_code, codex, cursor, pi
+from agent_cowork.adapters import claude_code, codex, cursor
 from agent_cowork.adapters.base import PROVIDER_ADAPTERS, PROVIDER_RUNNERS
 
 
 def test_all_supported_providers_have_adapters() -> None:
-    for provider in ("claude-code", "codex", "cursor", "antigravity", "pi"):
+    for provider in ("claude-code", "codex", "cursor", "antigravity"):
         assert provider in PROVIDER_ADAPTERS
         assert provider in PROVIDER_RUNNERS
 
@@ -26,13 +26,12 @@ def test_status_reports_missing_binaries(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(claude_code, "resolve_binary_for", lambda config=None: None)
     monkeypatch.setattr(codex, "resolve_binary_for", lambda config=None: None)
     monkeypatch.setattr(cursor, "resolve_binary_for", lambda config=None: None)
-    monkeypatch.setattr(pi, "resolve_binary_for", lambda config=None: None)
     monkeypatch.setattr(
         "agent_cowork.adapters.antigravity.resolve_binary",
         lambda config=None: None,
     )
 
-    for provider in ("claude-code", "codex", "cursor", "antigravity", "pi"):
+    for provider in ("claude-code", "codex", "cursor", "antigravity"):
         status = get_adapter_status(provider)
         assert status["available"] is False
         assert status["provider"] == provider
@@ -248,33 +247,6 @@ def test_antigravity_ignores_claude_clipath(tmp_path: Path, monkeypatch: pytest.
         config={"settings": {"cliPath": str(claude)}},
     )
     assert cmd[0] == str(agy)
-
-
-def test_pi_command_uses_print(tmp_path: Path) -> None:
-    binary = tmp_path / "pi"
-    binary.write_text("#!/bin/sh\n", encoding="utf-8")
-    binary.chmod(0o755)
-    cmd = pi.build_command(
-        "hello",
-        config={
-            "settings": {"cliPath": str(binary)},
-            "workspacePath": str(tmp_path),
-        },
-    )
-    assert cmd[:2] == [str(binary), "--print"]
-    assert "--no-tools" not in cmd
-    assert cmd[-1] == "hello"
-
-
-def test_pi_nofolder_disables_tools(tmp_path: Path) -> None:
-    binary = tmp_path / "pi"
-    binary.write_text("#!/bin/sh\n", encoding="utf-8")
-    binary.chmod(0o755)
-    cmd = pi.build_command(
-        "hello",
-        config={"settings": {"cliPath": str(binary)}},
-    )
-    assert "--no-tools" in cmd
 
 
 def test_resolve_run_cwd_never_inherits_none(tmp_path: Path) -> None:
