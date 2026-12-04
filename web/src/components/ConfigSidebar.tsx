@@ -272,15 +272,26 @@ export function ConfigSidebar({
 
       <div className="sidebar-actions">
         <button
+          type="button"
           className="btn primary new-chat-btn"
           title={
             typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
               ? "New chat (⌘N)"
               : "New chat (Ctrl+N)"
           }
+          aria-label={
+            typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
+              ? "New chat (⌘N)"
+              : "New chat (Ctrl+N)"
+          }
           onClick={() => void createNew()}
         >
-          New
+          <span>New</span>
+          <kbd aria-hidden>
+            {typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
+              ? "⌘N"
+              : "Ctrl+N"}
+          </kbd>
         </button>
       </div>
 

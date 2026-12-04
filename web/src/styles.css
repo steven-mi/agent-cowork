@@ -330,16 +330,34 @@ code {
 
 .sidebar-actions .new-chat-btn {
   width: 100%;
-  /* Match .sidebar-search-trigger height / padding. */
+  /* Match .sidebar-search-trigger height / padding / shortcut layout. */
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 8px;
   padding: 8px 12px;
   font-size: 12.5px;
   font-weight: 550;
   letter-spacing: -0.012em;
   border-radius: 980px;
   min-height: 36px;
+}
+
+.sidebar-actions .new-chat-btn span {
+  flex: 1;
+  text-align: left;
+}
+
+.sidebar-actions .new-chat-btn kbd {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0;
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 0.5px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
 }
 
 .session-section-label {
