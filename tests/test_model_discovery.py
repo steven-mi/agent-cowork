@@ -87,11 +87,17 @@ def test_discover_codex_uses_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 def test_discover_cursor_falls_back_when_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(md, "_resolve_binary", lambda config, *c: None)
+    monkeypatch.setattr(
+        "agent_cowork.adapters.cursor.resolve_binary_for",
+        lambda config=None: None,
+    )
     result = md.discover_cursor()
     assert result["live"] is False
     assert result["source"] == "fallback"
     assert result["options"] == HARNESS_MODELS["cursor"]
+    assert "standalone" in (result.get("error") or "").lower() or "PATH" in (
+        result.get("error") or ""
+    )
 
 
 def test_discover_claude_falls_back_without_creds(

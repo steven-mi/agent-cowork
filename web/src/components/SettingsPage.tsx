@@ -189,10 +189,15 @@ export function SettingsPage({
           </header>
           <div className="settings-body settings-body-editor">
             <div className="settings-banner warn">
-              <strong>Not detected on this Mac</strong>
+              <strong>
+                {activeProvider === "cursor"
+                  ? "Cursor agent CLI not configured"
+                  : "Not detected on this Mac"}
+              </strong>
               <span>
-                Install and sign in to {label} first. The profile editor appears
-                here once Agent Cowork can find it.
+                {activeProvider === "cursor"
+                  ? "Install the standalone Cursor agent CLI yourself and put it on PATH (or set agentPath). Login alone is not enough, and the Cursor app’s bundled agent-cli does not count. Agent Cowork does not install the CLI."
+                  : `Install and sign in to ${label} first. The profile editor appears here once Agent Cowork can find it.`}
               </span>
             </div>
             {setup.length > 0 ? (
@@ -290,9 +295,9 @@ export function SettingsPage({
         <section className="settings-section">
           <h3>Harnesses</h3>
           <p className="settings-lede">
-            One profile per coding agent. Setup appears when a harness is not
-            detected; the profile editor appears when it is. Active toggles
-            enable/disable without leaving this list.
+            One profile per coding agent. Setup appears when a harness CLI is
+            not on PATH; the profile editor appears when a usable install is
+            found. Active toggles enable/disable without leaving this list.
           </p>
           <div className="settings-group">
             {harnesses === null ? (

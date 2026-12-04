@@ -39,10 +39,11 @@ HARNESS_SETUP_INSTRUCTIONS: dict[str, list[str]] = {
         "Return here to finish the Agent Cowork profile.",
     ],
     "cursor": [
-        "Install the Cursor agent CLI (`agent` or `cursor-agent`).",
-        "Authenticate: run `agent login` (or `cursor-agent login`) in a terminal.",
-        "Or set the `CURSOR_API_KEY` environment variable before starting Agent Cowork.",
-        "Return here to finish the Agent Cowork profile (binary path, workspace).",
+        "Install the Cursor agent CLI yourself (Agent Cowork does not install it): `curl https://cursor.com/install -fsS | bash`.",
+        "Ensure `agent` or `cursor-agent` is on your PATH (often add `~/.local/bin`), then verify with `agent --version`.",
+        "The Cursor desktop app’s bundled agent-cli is not enough — a standalone user install is required.",
+        "Authenticate: run `agent login` (or `cursor-agent login`), or set `CURSOR_API_KEY` before starting Agent Cowork.",
+        "Return here once the CLI is on PATH (or set settings.agentPath to that binary) to finish the profile.",
     ],
     "antigravity": [
         "Install the Google Antigravity CLI (`agy`).",
@@ -838,13 +839,13 @@ def _harness_detail(
         if reused:
             parts.append("Imported at first run")
         elif detected:
-            parts.append("Detected on this Mac")
+            parts.append("User-installed CLI on PATH")
         return " · ".join(parts) if parts else "Ready for chat"
     if status == "deactivated":
         return "Profile saved — enable to use in chat"
     if detected:
-        return "Detected — not set up yet"
-    return "Not set up on this Mac"
+        return "CLI on PATH — open to finish profile"
+    return "Install the agent CLI yourself, then return here"
 
 
 def harness_overview() -> dict[str, Any]:

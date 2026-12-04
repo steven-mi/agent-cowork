@@ -105,31 +105,33 @@ def detect_vendor_configs() -> list[dict[str, Any]]:
             }
         )
 
-    cursor_paths = [
+    # Cursor: only a user-installed agent CLI counts as detected.
+    # IDE config under ~/.cursor or the app-bundled agent-cli (Application
+    # Support / Cursor …/agent-cli) is not enough — users must install the
+    # standalone CLI themselves.
+    from .adapters.cursor import which_user_cursor_cli
+
+    cursor_preview: dict[str, Any] = {}
+    for path in (
         home(".cursor", "cli-config.json"),
         home(".cursor", "mcp.json"),
         home(".cursor", "argv.json"),
-    ]
-    cursor_found: list[str] = []
-    cursor_preview: dict[str, Any] = {}
-    for path in cursor_paths:
-        if _exists(path):
-            cursor_found.append(str(path))
-            if path.suffix == ".json":
-                cursor_preview.update(_sanitize(_read_json(path)))
-    # Prefer cursor-agent — bare `agent` often collides with unrelated tools.
-    agent_path = _which("cursor-agent") or _which("agent")
+    ):
+        if _exists(path) and path.suffix == ".json":
+            cursor_preview.update(_sanitize(_read_json(path)))
+    agent_path = which_user_cursor_cli()
     if agent_path:
-        cursor_found.append(agent_path)
         cursor_preview["agentPath"] = agent_path
         cursor_preview.pop("cliPath", None)
-    if cursor_found:
         hits.append(
             {
                 "provider": "cursor",
                 "label": "Cursor",
-                "paths": cursor_found,
-                "summary": "Found on this machine. Reuse snapshots CLI/MCP hints into an app-local profile.",
+                "paths": [agent_path],
+                "summary": (
+                    "User-installed Cursor agent CLI found on PATH. "
+                    "Reuse snapshots CLI/MCP hints into an app-local profile."
+                ),
                 "suggestedName": "Cursor (imported)",
                 "previewSettings": cursor_preview,
             }
