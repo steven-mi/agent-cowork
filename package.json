@@ -8,6 +8,8 @@
     "dev": "vite --config web/vite.config.ts",
     "build": "tsc --noEmit -p web/tsconfig.json && vite build --config web/vite.config.ts",
     "typecheck": "tsc --noEmit -p web/tsconfig.json",
+    "lint:unused": "knip --include files,dependencies,unlisted,duplicates,exports,types,nsExports,classMembers,nsTypes,enumMembers --no-progress",
+    "test:routes": "npx --yes tsx web/src/lib/routes.test.ts",
     "preview": "vite preview --config web/vite.config.ts"
   },
   "dependencies": {
@@ -21,7 +23,9 @@
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
+    "knip": "^5.46.0",
     "playwright": "^1.50.0",
+    "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "vite": "^6.2.0"
   }
