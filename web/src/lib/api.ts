@@ -160,4 +160,23 @@ export const api = {
         body: JSON.stringify({ provider, fromProvider }),
       },
     ),
+  setHarnessModel: (
+    provider: ProviderKind,
+    model: string | null,
+    configurationId?: string,
+  ) =>
+    request<{
+      ok: boolean;
+      provider: ProviderKind;
+      model: string | null;
+      harnessModels: Partial<Record<ProviderKind, string>>;
+      configuration?: AgentConfiguration | null;
+    }>("/api/harness-models", {
+      method: "PUT",
+      body: JSON.stringify({
+        provider,
+        model,
+        configurationId: configurationId ?? null,
+      }),
+    }),
 };

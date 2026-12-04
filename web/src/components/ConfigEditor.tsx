@@ -7,7 +7,12 @@ import type {
   UsagePreferredSource,
   VendorAccountKind,
 } from "../../../shared/types";
-import { PROVIDER_CAPABILITIES, PROVIDER_LABELS } from "../../../shared/types";
+import {
+  HARNESS_MODELS,
+  PROVIDER_CAPABILITIES,
+  PROVIDER_LABELS,
+  normalizeHarnessModelId,
+} from "../../../shared/types";
 
 interface Props {
   config: AgentConfiguration;
@@ -50,6 +55,12 @@ export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
         updatedAt: new Date().toISOString(),
       };
       next = await api.upsertConfiguration(next);
+      const modelResult = await api.setHarnessModel(
+        next.provider,
+        next.model ?? null,
+        next.id,
+      );
+      if (modelResult.configuration) next = modelResult.configuration;
       if (apiKey.trim()) {
         next = await api.setSecret(draft.id, "apiKey", apiKey.trim());
         setApiKey("");
@@ -114,13 +125,31 @@ export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
           />
         </div>
         <div>
-          <label>Model (optional)</label>
-          <input
-            value={draft.model ?? ""}
-            onChange={(e) =>
-              setDraft({ ...draft, model: e.target.value || undefined })
-            }
-          />
+          <label>Model</label>
+          <select
+            value={normalizeHarnessModelId(draft.model)}
+            onChange={(e) => {
+              const value = e.target.value;
+              setDraft({
+                ...draft,
+                model:
+                  !value || value === "default" ? undefined : value,
+              });
+            }}
+          >
+            {(HARNESS_MODELS[draft.provider] ?? []).map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+            {draft.model &&
+            normalizeHarnessModelId(draft.model) !== "default" &&
+            !(HARNESS_MODELS[draft.provider] ?? []).some(
+              (o) => o.id === draft.model,
+            ) ? (
+              <option value={draft.model}>{draft.model}</option>
+            ) : null}
+          </select>
         </div>
         <div>
           <label>Binary / CLI</label>

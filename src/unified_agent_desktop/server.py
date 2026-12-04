@@ -21,15 +21,19 @@ from .sessions import (
     search_messages,
     switch_harness,
 )
+from .models import HARNESS_MODEL_CLI, HARNESS_MODELS, models_for_provider
 from .store import (
     SUPPORTED_PROVIDERS,
+    apply_model_to_configuration,
     clear_secret,
     complete_first_run,
     create_blank_configuration,
     delete_configuration,
     harness_budget_summary,
     load_state,
+    remembered_harness_model,
     secret_present,
+    set_harness_model,
     set_secret,
     update_active_workspace,
     upsert_configuration,
@@ -78,6 +82,12 @@ class SessionMessageBody(BaseModel):
 class SwitchHarnessBody(BaseModel):
     provider: str
     fromProvider: str | None = None
+
+
+class HarnessModelBody(BaseModel):
+    provider: str
+    model: str | None = None
+    configurationId: str | None = None
 
 
 def static_dir() -> Path:
@@ -323,6 +333,56 @@ def create_app() -> FastAPI:
             upsert_configuration(next_cfg)
         return session
 
+    @app.get("/api/harness-models")
+    def harness_models_catalog() -> dict[str, Any]:
+        state = load_state()
+        return {
+            "models": HARNESS_MODELS,
+            "cli": HARNESS_MODEL_CLI,
+            "harnessModels": (state.get("meta") or {}).get("harnessModels") or {},
+        }
+
+    @app.get("/api/harness-models/{provider}")
+    def harness_models_for_provider(provider: str) -> dict[str, Any]:
+        if provider not in SUPPORTED_PROVIDERS:
+            raise HTTPException(400, "unsupported provider")
+        cli = HARNESS_MODEL_CLI.get(provider) or {"flag": "--model", "wired": False}
+        return {
+            "provider": provider,
+            "options": models_for_provider(provider),
+            "cli": cli,
+            "selected": remembered_harness_model(provider),
+        }
+
+    @app.put("/api/harness-models")
+    def harness_models_put(body: HarnessModelBody) -> dict[str, Any]:
+        if body.provider not in SUPPORTED_PROVIDERS:
+            raise HTTPException(400, "unsupported provider")
+        state = set_harness_model(body.provider, body.model)
+        config_out: dict[str, Any] | None = None
+        if body.configurationId:
+            config = next(
+                (
+                    c
+                    for c in state.get("configurations") or []
+                    if c.get("id") == body.configurationId
+                ),
+                None,
+            )
+            if config is None:
+                raise HTTPException(404, "Configuration not found")
+            next_cfg = apply_model_to_configuration(config, body.model)
+            next_cfg["provider"] = body.provider
+            config_out = upsert_configuration(next_cfg)
+            state = load_state()
+        return {
+            "ok": True,
+            "provider": body.provider,
+            "model": remembered_harness_model(body.provider, state),
+            "harnessModels": (state.get("meta") or {}).get("harnessModels") or {},
+            "configuration": config_out,
+        }
+
     @app.post("/api/sessions/{configuration_id}/switch-harness")
     def sessions_switch_harness(
         configuration_id: str, body: SwitchHarnessBody
@@ -341,10 +401,16 @@ def create_app() -> FastAPI:
         if config is None:
             raise HTTPException(404, "Configuration not found")
         from_provider = body.fromProvider or config.get("provider")
-        # Keep configuration provider in sync with the session harness.
-        if config.get("provider") != body.provider:
-            next_cfg = dict(config)
-            next_cfg["provider"] = body.provider
+        # Keep configuration provider + remembered model in sync with the harness.
+        next_cfg = dict(config)
+        next_cfg["provider"] = body.provider
+        next_cfg = apply_model_to_configuration(
+            next_cfg, remembered_harness_model(body.provider, state)
+        )
+        if (
+            next_cfg.get("provider") != config.get("provider")
+            or next_cfg.get("model") != config.get("model")
+        ):
             upsert_configuration(next_cfg)
         return switch_harness(
             configuration_id,
