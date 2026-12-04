@@ -15,6 +15,7 @@ from .host_identity import host_identity
 from .paths import data_root
 from .sessions import (
     append_message,
+    delete_session,
     ensure_session,
     list_sessions,
     load_session,
@@ -279,8 +280,8 @@ def create_app() -> FastAPI:
     # —— Chat sessions (disk under ~/.agent-cowork/sessions) ——
 
     @app.get("/api/sessions")
-    def sessions_list() -> list[dict[str, Any]]:
-        return list_sessions()
+    def sessions_list(includeEmpty: bool = True) -> list[dict[str, Any]]:
+        return list_sessions(include_empty=includeEmpty)
 
     @app.get("/api/sessions/search")
     def sessions_search(q: str = "", limit: int = 40) -> dict[str, Any]:
@@ -299,6 +300,21 @@ def create_app() -> FastAPI:
                 raise HTTPException(404, "Session not found")
             session = ensure_session(configuration_id)
         return session
+
+    @app.delete("/api/sessions/{configuration_id}")
+    def sessions_delete(configuration_id: str) -> dict[str, bool]:
+        """Delete a chat: configuration + session file + secrets."""
+        state = load_state()
+        exists = any(
+            c.get("id") == configuration_id for c in state.get("configurations") or []
+        )
+        if not exists and load_session(configuration_id) is None:
+            raise HTTPException(404, "Session not found")
+        if exists:
+            delete_configuration(configuration_id)
+        else:
+            delete_session(configuration_id)
+        return {"ok": True}
 
     @app.post("/api/sessions/{configuration_id}/messages")
     def sessions_append_message(

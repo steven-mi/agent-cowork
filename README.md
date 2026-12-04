@@ -17,6 +17,7 @@ Run Agent Cowork on an always-on machine (e.g. a Mac Mini) and open the UI from 
 - **Unified chat** across Claude Code, Codex, Cursor, and Antigravity
 - **Budgets** — keep spending visible while you switch harnesses
 - **Session history** — chats persist on the host; switch harnesses without losing the thread
+- **Delete chats** — remove a thread from Recent/Projects; empty drafts stay out of those lists
 - **Workspaces & projects** — open folders and keep recent work close at hand
 - **Search** — find past messages and jump straight to them
 

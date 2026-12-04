@@ -82,5 +82,32 @@ def test_delete_configuration_removes_session(data_dir: Path) -> None:
     assert not (data_dir / "sessions" / f"{cfg['id']}.json").exists()
 
 
+def test_list_sessions_hides_empty(data_dir: Path) -> None:
+    empty = _make_config("claude-code")
+    sessions.ensure_session(empty["id"])
+    filled = _make_config("codex")
+    sessions.append_message(
+        filled["id"], role="user", content="visible chat", provider="codex"
+    )
+    all_summaries = sessions.list_sessions()
+    ids = {s["configurationId"] for s in all_summaries}
+    assert empty["id"] in ids
+    assert filled["id"] in ids
+    non_empty = sessions.list_sessions(include_empty=False)
+    non_ids = {s["configurationId"] for s in non_empty}
+    assert empty["id"] not in non_ids
+    assert filled["id"] in non_ids
+    assert all(s["messageCount"] > 0 for s in non_empty)
+
+
+def test_session_message_count(data_dir: Path) -> None:
+    cfg = _make_config()
+    assert sessions.session_message_count(cfg["id"]) == 0
+    sessions.ensure_session(cfg["id"])
+    assert sessions.session_message_count(cfg["id"]) == 0
+    sessions.append_message(cfg["id"], role="user", content="one")
+    assert sessions.session_message_count(cfg["id"]) == 1
+
+
 def test_empty_search(data_dir: Path) -> None:
     assert sessions.search_messages("   ")["hits"] == []

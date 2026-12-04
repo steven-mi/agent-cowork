@@ -108,7 +108,15 @@ def delete_session(configuration_id: str) -> None:
         pass
 
 
-def list_sessions() -> list[dict[str, Any]]:
+def session_message_count(configuration_id: str) -> int:
+    session = load_session(configuration_id)
+    if session is None:
+        return 0
+    return len(session.get("messages") or [])
+
+
+def list_sessions(*, include_empty: bool = True) -> list[dict[str, Any]]:
+    """Summaries for sidebar/search. Empty chats (no messages) omit when include_empty is False."""
     root = sessions_dir()
     if not root.is_dir():
         return []
@@ -123,6 +131,8 @@ def list_sessions() -> list[dict[str, Any]]:
         cid = str(data.get("configurationId") or data.get("id") or path.stem)
         session = _normalize(data, cid)
         messages = session["messages"]
+        if not include_empty and not messages:
+            continue
         last = messages[-1] if messages else None
         summaries.append(
             {
