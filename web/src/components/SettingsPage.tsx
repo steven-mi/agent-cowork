@@ -132,17 +132,11 @@ export function SettingsPage({
     setHarnessBusy(row.provider);
     setHarnessNote(null);
     try {
-      const config = configs.find((c) => c.id === row.configId);
-      if (!config) {
-        setHarnessNote("Profile not found — refresh and try again.");
-        return;
-      }
+      // Per-harness Active flag — sync every config for this provider so a
+      // later chat delete / re-rank cannot leave Settings looking suddenly
+      // Deactivated (or stuck Active after Deactivate).
       const nextEnabled = row.status !== "active";
-      await api.upsertConfiguration({
-        ...config,
-        enabled: nextEnabled,
-        updatedAt: new Date().toISOString(),
-      });
+      await api.setHarnessEnabled(row.provider, nextEnabled);
       onStateRefresh();
       refreshOverview();
     } catch (err) {

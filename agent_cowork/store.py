@@ -447,6 +447,10 @@ def get_or_create_configuration(
 
     Used by Settings setup (typically ``enabled=False``). Chat **New** uses
     ``create_chat`` instead — reuse an empty draft, otherwise open a new thread.
+
+    Existing profiles are never retargeted onto ``workspace_path`` — that path
+    only applies when creating a brand-new row (Settings must not overwrite a
+    chat's folder as a side effect of opening setup).
     """
     if provider not in SUPPORTED_PROVIDERS:
         raise ValueError(f"unsupported provider: {provider}")
@@ -460,15 +464,6 @@ def get_or_create_configuration(
             if _is_default_named(next_cfg):
                 next_cfg["name"] = name.strip()
                 dirty = True
-        if workspace_path is not None:
-            want = workspace_path.strip() or None
-            have = next_cfg.get("workspacePath") or None
-            if want != have:
-                if want:
-                    next_cfg["workspacePath"] = want
-                else:
-                    next_cfg.pop("workspacePath", None)
-                dirty = True
         if dirty:
             return upsert_configuration(next_cfg)
         return next_cfg
@@ -481,6 +476,45 @@ def get_or_create_configuration(
         enabled=create_enabled,
     )
     return upsert_configuration(config)
+
+
+def set_harness_enabled(provider: str, enabled: bool) -> dict[str, Any]:
+    """Set Active/Deactivated for every configuration of ``provider``.
+
+    Settings used to upsert ``enabled`` onto only the ranked overview row
+    (often a messaged chat). Sibling profiles/drafts kept the old flag, so
+    deleting or re-ranking that chat made the harness look like it suddenly
+    disabled (or stayed Active after Deactivate). Active is per-harness.
+    """
+    if provider not in SUPPORTED_PROVIDERS:
+        raise ValueError(f"unsupported provider: {provider}")
+    state = load_state()
+    configs: list[dict[str, Any]] = list(state.get("configurations") or [])
+    want = bool(enabled)
+    changed = False
+    next_configs: list[dict[str, Any]] = []
+    for config in configs:
+        if not isinstance(config, dict) or config.get("provider") != provider:
+            next_configs.append(config)
+            continue
+        next_cfg = deepcopy(config)
+        if next_cfg.get("enabled", True) is not want:
+            next_cfg["enabled"] = want
+            next_cfg["updatedAt"] = _now()
+            changed = True
+        next_configs.append(next_cfg)
+    if changed:
+        state["configurations"] = next_configs
+        save_state(state)
+        state = load_state()
+    profile = find_configuration_for_provider(provider, state=state)
+    return {
+        "ok": True,
+        "provider": provider,
+        "enabled": want,
+        "configuration": profile,
+        "state": state,
+    }
 
 
 def create_chat(
@@ -867,12 +901,20 @@ def harness_budget_summary() -> dict[str, Any]:
     return {"asOf": _now(), "rows": rows}
 
 
-def _harness_status(config: dict[str, Any] | None) -> str:
-    if config is None:
+def _harness_status(
+    config: dict[str, Any] | None,
+    *,
+    matching: list[dict[str, Any]] | None = None,
+) -> str:
+    """Active when any row for the harness is enabled (not only the ranked one)."""
+    if config is None and not matching:
         return "not_configured"
-    if config.get("enabled", True) is False:
-        return "deactivated"
-    return "active"
+    rows = matching if matching is not None else ([config] if config else [])
+    if not rows:
+        return "not_configured"
+    if any(c.get("enabled", True) is not False for c in rows):
+        return "active"
+    return "deactivated"
 
 
 def _harness_detail(
@@ -916,7 +958,7 @@ def harness_overview() -> dict[str, Any]:
     for provider in ALL_PROVIDERS:
         matching = [c for c in configs if c.get("provider") == provider]
         profile = find_configuration_for_provider(provider, state=state)
-        status = _harness_status(profile)
+        status = _harness_status(profile, matching=matching)
         hit = hits.get(provider)
         detected = hit is not None
         was_reused = provider in reused

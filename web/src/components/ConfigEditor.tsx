@@ -176,12 +176,9 @@ export function ConfigEditor({
     setSaving(true);
     setMessage(null);
     try {
-      const next = await api.upsertConfiguration({
-        ...draft,
-        enabled,
-        updatedAt: new Date().toISOString(),
-      });
-      setDraft(next);
+      const result = await api.setHarnessEnabled(draft.provider, enabled);
+      const fromState = result.state.configurations.find((c) => c.id === draft.id);
+      setDraft(fromState ?? result.configuration ?? { ...draft, enabled });
       setMessage(enabled ? "Enabled for chat." : "Deactivated.");
       onSaved();
       // Enable matches Save: return to Settings overview (never `/chat`).
