@@ -19,8 +19,6 @@ from .base import (
     run_adapter,
     stream_adapter,
 )
-from .cursor import auth_status as cursor_auth_status
-from .cursor import run_login as cursor_run_login
 from .protocol import (
     Harness,
     HarnessCapabilities,
@@ -46,8 +44,6 @@ __all__ = [
     "all_harnesses",
     "antigravity_status",
     "build_antigravity_command",
-    "cursor_auth_status",
-    "cursor_run_login",
     "get_adapter_status",
     "get_harness",
     "register",

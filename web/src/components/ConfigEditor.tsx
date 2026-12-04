@@ -46,10 +46,6 @@ export function ConfigEditor({
   const [hasAdmin, setHasAdmin] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authNote, setAuthNote] = useState<string | null>(null);
-  const [authOk, setAuthOk] = useState<boolean | null>(null);
-  const [cliAvailable, setCliAvailable] = useState<boolean | null>(null);
   const [modelOptions, setModelOptions] = useState<HarnessModelOption[]>(
     HARNESS_MODELS[config.provider] ?? HARNESS_MODELS["claude-code"],
   );
@@ -61,66 +57,9 @@ export function ConfigEditor({
     setApiKey("");
     setAdminKey("");
     setMessage(null);
-    setAuthNote(null);
-    setAuthOk(null);
-    setCliAvailable(null);
     void api.hasSecret(config.id, "apiKey").then(setHasApi);
     void api.hasSecret(config.id, "adminKey").then(setHasAdmin);
   }, [config]);
-
-  useEffect(() => {
-    if (config.provider !== "cursor") return;
-    let cancelled = false;
-    void api
-      .cursorAuthStatus(config.id)
-      .then((status) => {
-        if (cancelled) return;
-        setAuthOk(status.authenticated);
-        setCliAvailable(status.cliAvailable !== false);
-        setAuthNote(status.message);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setAuthOk(false);
-        setCliAvailable(false);
-        setAuthNote(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [config.id, config.provider]);
-
-  async function refreshCursorAuth() {
-    setAuthBusy(true);
-    try {
-      const status = await api.cursorAuthStatus(draft.id);
-      setAuthOk(status.authenticated);
-      setCliAvailable(status.cliAvailable !== false);
-      setAuthNote(status.message);
-    } catch (err) {
-      setAuthOk(false);
-      setCliAvailable(false);
-      setAuthNote(err instanceof Error ? err.message : String(err));
-    } finally {
-      setAuthBusy(false);
-    }
-  }
-
-  async function runCursorLogin() {
-    setAuthBusy(true);
-    setAuthNote("Opening browser login… finish signing in there.");
-    try {
-      const result = await api.cursorLogin(draft.id);
-      setAuthOk(result.authenticated);
-      setCliAvailable(result.cliAvailable !== false);
-      setAuthNote(result.message || (result.authenticated ? "Logged in." : "Login incomplete."));
-    } catch (err) {
-      setAuthOk(false);
-      setAuthNote(err instanceof Error ? err.message : String(err));
-    } finally {
-      setAuthBusy(false);
-    }
-  }
 
   useEffect(() => {
     let cancelled = false;
@@ -271,48 +210,6 @@ export function ConfigEditor({
         <span>Usage APIs gated by account</span>
         {caps.configReadWrite ? <span>Saved on disk</span> : null}
       </div>
-
-      {draft.provider === "cursor" ? (
-        <div className="settings-banner warn" style={{ marginBottom: 12 }}>
-          <strong>
-            {cliAvailable === false
-              ? "Cursor agent CLI required"
-              : "Cursor authentication"}
-          </strong>
-          <span>
-            {cliAvailable === false
-              ? "Install the standalone Cursor agent CLI yourself and put it on PATH (or set agentPath below). Agent Cowork does not install it, and the Cursor app’s bundled agent-cli does not count."
-              : authOk === true
-                ? "CLI reports authenticated on this Mac."
-                : authOk === false
-                  ? "CLI found, but not authenticated yet. Run login below (opens your browser), or set CURSOR_API_KEY / API key. Login does not install the CLI."
-                  : "Checking CLI auth status…"}
-          </span>
-          {authNote ? (
-            <code className="settings-auth-note">{authNote}</code>
-          ) : null}
-          <div className="settings-auth-actions">
-            {cliAvailable !== false ? (
-              <button
-                type="button"
-                className="btn primary"
-                disabled={authBusy}
-                onClick={() => void runCursorLogin()}
-              >
-                {authBusy ? "Working…" : "Run agent login"}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="btn"
-              disabled={authBusy}
-              onClick={() => void refreshCursorAuth()}
-            >
-              Check status
-            </button>
-          </div>
-        </div>
-      ) : null}
 
       <div className="form-grid">
         <div>

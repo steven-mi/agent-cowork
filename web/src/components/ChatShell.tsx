@@ -115,12 +115,17 @@ export function ChatShell({
   const [streamDraft, setStreamDraft] = useState("");
   const [streamThinking, setStreamThinking] = useState("");
   const [thinkingOpen, setThinkingOpen] = useState(true);
-  const [cursorLoginBusy, setCursorLoginBusy] = useState(false);
+  /** User messages queued / in-flight before the server session catches up. */
+  const [pendingOutgoing, setPendingOutgoing] = useState<
+    { id: string; content: string }[]
+  >([]);
   /** Harness chosen while a turn is streaming — applied after the stream ends. */
   const [pendingHarness, setPendingHarness] = useState<ProviderKind | null>(
     null,
   );
   const pendingHarnessRef = useRef<ProviderKind | null>(null);
+  const sendQueueRef = useRef<{ id: string; content: string }[]>([]);
+  const drainingRef = useRef(false);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
@@ -129,6 +134,9 @@ export function ChatShell({
   useEffect(() => {
     pendingHarnessRef.current = null;
     setPendingHarness(null);
+    sendQueueRef.current = [];
+    setPendingOutgoing([]);
+    drainingRef.current = false;
     if (!config || noActiveHarness) {
       setSession(null);
       setError(null);
@@ -297,13 +305,16 @@ export function ChatShell({
     }
   }
 
-  async function send() {
+  function syncPendingOutgoing() {
+    setPendingOutgoing([...sendQueueRef.current]);
+  }
+
+  async function runTurn(item: { id: string; content: string }) {
     // Always send on the committed harness — ignore a queued mid-stream preview.
     const turnProvider = committedProvider;
-    if (!config || !turnProvider || sending) return;
-    const content = draft.trim();
-    if (!content) return;
+    if (!config || !turnProvider) return;
     const chatId = config.id;
+    const content = item.content;
     const notifyLabel =
       session?.title?.trim() ||
       config.name?.trim() ||
@@ -316,9 +327,16 @@ export function ChatShell({
     setStreamDraft("");
     setStreamThinking("");
     setThinkingOpen(true);
-    setDraft("");
     let turnOk = true;
     let turnError: string | null = null;
+    let popped = false;
+    const popOutgoing = () => {
+      if (popped) return;
+      if (sendQueueRef.current[0]?.id !== item.id) return;
+      sendQueueRef.current.shift();
+      syncPendingOutgoing();
+      popped = true;
+    };
     try {
       const finalEvent = await api.sendTurnStream(
         chatId,
@@ -327,6 +345,8 @@ export function ChatShell({
           const type = String(event.type || "");
           if (type === "session" && event.session) {
             setSession(event.session as ChatSession);
+            // Server persisted this user message — drop the optimistic copy.
+            popOutgoing();
             return;
           }
           if (type === "status") {
@@ -384,6 +404,7 @@ export function ChatShell({
           });
           setSession(result.session);
           onSessionUpdated?.();
+          popOutgoing();
           if (!result.ok && result.error) {
             setError(result.error);
             turnOk = false;
@@ -410,6 +431,8 @@ export function ChatShell({
       setStreamStatus(null);
       setStreamDraft("");
       setStreamThinking("");
+      // Drop optimistic copy if the stream never confirmed it (error paths).
+      popOutgoing();
       notifyChatComplete({
         ok: turnOk,
         error: turnError,
@@ -424,26 +447,36 @@ export function ChatShell({
     }
   }
 
-  async function runCursorLogin() {
-    if (!config || cursorLoginBusy) return;
-    setCursorLoginBusy(true);
-    setError(null);
+  async function drainSendQueue() {
+    if (drainingRef.current) return;
+    drainingRef.current = true;
     try {
-      const result = await api.cursorLogin(config.id);
-      if (result.authenticated) {
-        setError(null);
-      } else {
-        setError(
-          result.message ||
-            result.error ||
-            "Login did not finish. Complete the browser flow, then retry.",
-        );
+      while (sendQueueRef.current.length > 0) {
+        const next = sendQueueRef.current[0];
+        if (!next) break;
+        await runTurn(next);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setCursorLoginBusy(false);
+      drainingRef.current = false;
+      // A send may have arrived after the loop emptied but before we cleared
+      // the draining flag — kick again if needed.
+      if (sendQueueRef.current.length > 0) {
+        void drainSendQueue();
+      }
     }
+  }
+
+  function send() {
+    if (!config || !committedProvider) return;
+    const content = draft.trim();
+    if (!content) return;
+    sendQueueRef.current.push({
+      id: crypto.randomUUID(),
+      content,
+    });
+    syncPendingOutgoing();
+    setDraft("");
+    void drainSendQueue();
   }
 
   function onComposerKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -698,6 +731,11 @@ export function ChatShell({
             </div>
           ))
         )}
+        {pendingOutgoing.map((item) => (
+          <div key={item.id} className="bubble user pending-outgoing">
+            <MarkdownMessage content={item.content} />
+          </div>
+        ))}
         {sendingId && config?.id === sendingId ? (
           <div className="bubble assistant working" aria-live="polite">
             {streamThinking ? (
@@ -717,7 +755,10 @@ export function ChatShell({
                   <i />
                 </span>
                 <span className="working-label">
-                  {streamStatus || "Working…"}
+                  {streamStatus ||
+                    (pendingOutgoing.length > 1
+                      ? `Working… (${pendingOutgoing.length - 1} queued)`
+                      : "Working…")}
                 </span>
               </div>
             )}
@@ -727,38 +768,8 @@ export function ChatShell({
           </div>
         ) : null}
         {error ? (
-          <div
-            className={`bubble system error${
-              /authentication required|agent login|CURSOR_API_KEY/i.test(error)
-                ? " auth"
-                : ""
-            }`}
-            role="alert"
-          >
+          <div className="bubble system error" role="alert">
             <div className="chat-error-text">{error}</div>
-            {/authentication required|agent login|CURSOR_API_KEY|Settings → Cursor/i.test(
-              error,
-            ) ? (
-              <div className="chat-error-actions">
-                <button
-                  type="button"
-                  className="btn primary chat-error-action"
-                  disabled={cursorLoginBusy || !config}
-                  onClick={() => void runCursorLogin()}
-                >
-                  {cursorLoginBusy ? "Opening login…" : "Run agent login"}
-                </button>
-                {onOpenSettings ? (
-                  <button
-                    type="button"
-                    className="btn ghost chat-error-action"
-                    onClick={onOpenSettings}
-                  >
-                    Open Settings
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
           </div>
         ) : null}
       </div>
@@ -811,7 +822,7 @@ export function ChatShell({
 
           <WorkspaceFolderPicker
             path={config?.workspacePath ?? activeWorkspacePath}
-            disabled={sending}
+            disabled={false}
             onApplied={(path) => {
               void applyWorkspaceToSession(path).catch((err) => {
                 setError(err instanceof Error ? err.message : String(err));
@@ -823,17 +834,19 @@ export function ChatShell({
             <textarea
               placeholder={
                 config
-                  ? "Message your agent… (local CLI; streams while working)"
+                  ? sending
+                    ? "Send another message — it will queue…"
+                    : "Message your agent… (local CLI; streams while working)"
                   : "Select or create a chat first"
               }
               value={draft}
-              disabled={!config || sending}
+              disabled={!config}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={onComposerKeyDown}
             />
             <button
               className="btn primary"
-              disabled={!config || sending || !draft.trim()}
+              disabled={!config || !draft.trim()}
               onClick={() => void send()}
             >
               Send

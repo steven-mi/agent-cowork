@@ -1712,24 +1712,12 @@ code {
   gap: 8px;
 }
 
-.bubble.system.error.auth {
-  border-left-color: color-mix(in srgb, var(--danger) 70%, var(--hairline));
-}
-
 .chat-error-text {
   white-space: pre-wrap;
 }
 
-.chat-error-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.chat-error-action {
-  align-self: flex-start;
-  padding: 4px 10px;
-  font-size: 12px;
+.bubble.user.pending-outgoing {
+  opacity: 0.72;
 }
 
 .md-body {
@@ -1822,21 +1810,6 @@ code {
   color: var(--ink-soft);
   max-height: 220px;
   overflow: auto;
-}
-
-.settings-auth-note {
-  display: block;
-  margin-top: 8px;
-  font-size: 11.5px;
-  white-space: pre-wrap;
-  color: var(--ink-soft);
-}
-
-.settings-auth-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
 }
 
 .bubble.user {
@@ -2149,7 +2122,8 @@ code {
 .chat-composer textarea {
   flex: 1;
   min-height: 72px;
-  resize: vertical;
+  max-height: 72px;
+  resize: none;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -2157,6 +2131,7 @@ code {
   font-size: 15px;
   letter-spacing: -0.016em;
   line-height: 1.4;
+  overflow-y: auto;
 }
 
 .chat-composer textarea:focus {
