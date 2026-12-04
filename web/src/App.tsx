@@ -24,6 +24,7 @@ export default function App() {
   const [harness, setHarness] = useState<ProviderKind>("claude-code");
   const [view, setView] = useState<"chat" | "settings">("chat");
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
+  const [focusMessageId, setFocusMessageId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const [next, dir] = await Promise.all([api.getState(), api.dataDir()]);
@@ -59,20 +60,11 @@ export default function App() {
     if (selected) setHarness(selected.provider);
   }, [selected]);
 
-  async function changeConfigProvider(provider: ProviderKind) {
-    if (!selected) {
-      setHarness(provider);
-      return;
-    }
-    const next: AgentConfiguration = {
-      ...selected,
-      provider,
-      updatedAt: new Date().toISOString(),
-    };
-    await api.upsertConfiguration(next);
-    setHarness(provider);
-    await refresh();
-  }
+  useEffect(() => {
+    if (!focusMessageId) return;
+    const t = window.setTimeout(() => setFocusMessageId(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [focusMessageId]);
 
   if (error) {
     return (
@@ -128,6 +120,11 @@ export default function App() {
           setEditingId(null);
           setView("settings");
         }}
+        onJumpToMessage={(configurationId, messageId) => {
+          setView("chat");
+          setSelectedId(configurationId);
+          setFocusMessageId(messageId);
+        }}
       />
       <div className="main-column">
         {view === "settings" ? (
@@ -160,7 +157,8 @@ export default function App() {
               usage={usage}
               harness={harness}
               onHarnessChange={setHarness}
-              onConfigProviderChange={(p) => void changeConfigProvider(p)}
+              onSessionUpdated={() => void refresh()}
+              focusMessageId={focusMessageId}
             />
             <BudgetPanel config={selected} onUsage={setUsage} />
           </>

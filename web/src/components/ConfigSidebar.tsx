@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type {
   AgentConfiguration,
+  ChatSearchHit,
   HarnessBudgetRow,
   HostIdentity,
   ProviderKind,
@@ -19,6 +20,7 @@ interface Props {
   onCreated: (config: AgentConfiguration) => void;
   onEdit: (id: string) => void;
   onOpenSettings: () => void;
+  onJumpToMessage?: (configurationId: string, messageId: string) => void;
 }
 
 function recentFirst(configs: AgentConfiguration[]): AgentConfiguration[] {
@@ -87,9 +89,13 @@ export function ConfigSidebar({
   onCreated,
   onEdit,
   onOpenSettings,
+  onJumpToMessage,
 }: Props) {
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
   const [budgets, setBudgets] = useState<HarnessBudgetRow[]>([]);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<ChatSearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
 
   useEffect(() => {
     void api.hostIdentity().then(setIdentity).catch(() => setIdentity(null));
@@ -102,6 +108,24 @@ export function ConfigSidebar({
       .catch(() => setBudgets([]));
   }, [configs]);
 
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setHits([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const handle = window.setTimeout(() => {
+      void api
+        .searchSessions(q)
+        .then((result) => setHits(result.hits))
+        .catch(() => setHits([]))
+        .finally(() => setSearching(false));
+    }, 180);
+    return () => window.clearTimeout(handle);
+  }, [query]);
+
   async function createNew() {
     const config = await api.createConfiguration(defaultProvider);
     onCreated(config);
@@ -112,6 +136,7 @@ export function ConfigSidebar({
   const visibleBudgets = budgets.filter(
     (row) => row.provider !== "antigravity" || row.present,
   );
+  const showSearch = query.trim().length > 0;
 
   return (
     <aside className="sidebar">
@@ -125,35 +150,77 @@ export function ConfigSidebar({
         </button>
       </div>
 
-      <div className="session-list">
-        <h2 className="session-section-label">Recent</h2>
-        {history.length === 0 ? (
-          <p className="empty">No chats yet. Press New to start.</p>
-        ) : (
-          history.map((c) => {
-            const when = c.updatedAt || c.createdAt;
-            const dateLabel = formatChatDate(when);
-            return (
-              <button
-                key={c.id}
-                className={`session-item ${selectedId === c.id && !settingsOpen ? "active" : ""}`}
-                onClick={() => onSelect(c.id)}
-                onDoubleClick={() => onEdit(c.id)}
-              >
-                <div className="session-item-row">
-                  <div className="name">{c.name}</div>
-                  {dateLabel ? (
-                    <time className="date" dateTime={when}>
-                      {dateLabel}
-                    </time>
-                  ) : null}
-                </div>
-                <div className="meta">{PROVIDER_LABELS[c.provider]}</div>
-              </button>
-            );
-          })
-        )}
+      <div className="sidebar-search">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search past messages…"
+          aria-label="Search past messages"
+        />
       </div>
+
+      {showSearch ? (
+        <div className="search-results" role="listbox" aria-label="Search results">
+          {searching ? (
+            <p className="empty">Searching…</p>
+          ) : hits.length === 0 ? (
+            <p className="empty">No matches.</p>
+          ) : (
+            hits.map((hit) => (
+              <button
+                key={`${hit.sessionId}-${hit.messageId}`}
+                type="button"
+                className="search-hit"
+                role="option"
+                onClick={() => {
+                  onSelect(hit.configurationId);
+                  onJumpToMessage?.(hit.configurationId, hit.messageId);
+                }}
+              >
+                <div className="name">{hit.sessionTitle}</div>
+                <div className="snippet">{hit.snippet}</div>
+                <div className="meta">
+                  {hit.role ?? "message"}
+                  {hit.provider
+                    ? ` · ${PROVIDER_LABELS[hit.provider as ProviderKind] ?? hit.provider}`
+                    : ""}
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      ) : (
+        <div className="session-list">
+          <h2 className="session-section-label">Recent</h2>
+          {history.length === 0 ? (
+            <p className="empty">No chats yet. Press New to start.</p>
+          ) : (
+            history.map((c) => {
+              const when = c.updatedAt || c.createdAt;
+              const dateLabel = formatChatDate(when);
+              return (
+                <button
+                  key={c.id}
+                  className={`session-item ${selectedId === c.id && !settingsOpen ? "active" : ""}`}
+                  onClick={() => onSelect(c.id)}
+                  onDoubleClick={() => onEdit(c.id)}
+                >
+                  <div className="session-item-row">
+                    <div className="name">{c.name}</div>
+                    {dateLabel ? (
+                      <time className="date" dateTime={when}>
+                        {dateLabel}
+                      </time>
+                    ) : null}
+                  </div>
+                  <div className="meta">{PROVIDER_LABELS[c.provider]}</div>
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
 
       <div className="sidebar-foot">
         {visibleBudgets.length > 0 ? (

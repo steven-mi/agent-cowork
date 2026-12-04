@@ -13,6 +13,14 @@ from . import __version__
 from .adapters import get_adapter_status, run_antigravity_oneshot
 from .host_identity import host_identity
 from .paths import data_root
+from .sessions import (
+    append_message,
+    ensure_session,
+    list_sessions,
+    load_session,
+    search_messages,
+    switch_harness,
+)
 from .store import (
     SUPPORTED_PROVIDERS,
     clear_secret,
@@ -48,6 +56,18 @@ class AdapterRunBody(BaseModel):
     prompt: str
     configurationId: str | None = None
     dryRun: bool = False
+
+
+class SessionMessageBody(BaseModel):
+    role: str = "user"
+    content: str
+    provider: str | None = None
+    kind: str = "chat"
+
+
+class SwitchHarnessBody(BaseModel):
+    provider: str
+    fromProvider: str | None = None
 
 
 def static_dir() -> Path:
@@ -203,6 +223,92 @@ def create_app() -> FastAPI:
     @app.get("/api/host-identity")
     def host_identity_route() -> dict[str, Any]:
         return host_identity()
+
+    # —— Chat sessions (disk under ~/.agent-cowork/sessions) ——
+
+    @app.get("/api/sessions")
+    def sessions_list() -> list[dict[str, Any]]:
+        return list_sessions()
+
+    @app.get("/api/sessions/search")
+    def sessions_search(q: str = "", limit: int = 40) -> dict[str, Any]:
+        return search_messages(q, limit=max(1, min(limit, 100)))
+
+    @app.get("/api/sessions/{configuration_id}")
+    def sessions_get(configuration_id: str) -> dict[str, Any]:
+        session = load_session(configuration_id)
+        if session is None:
+            # Auto-create when the configuration exists.
+            state = load_state()
+            exists = any(
+                c.get("id") == configuration_id for c in state.get("configurations") or []
+            )
+            if not exists:
+                raise HTTPException(404, "Session not found")
+            session = ensure_session(configuration_id)
+        return session
+
+    @app.post("/api/sessions/{configuration_id}/messages")
+    def sessions_append_message(
+        configuration_id: str, body: SessionMessageBody
+    ) -> dict[str, Any]:
+        state = load_state()
+        config = next(
+            (
+                c
+                for c in state.get("configurations") or []
+                if c.get("id") == configuration_id
+            ),
+            None,
+        )
+        if config is None:
+            raise HTTPException(404, "Configuration not found")
+        try:
+            session = append_message(
+                configuration_id,
+                role=body.role,
+                content=body.content,
+                provider=body.provider or config.get("provider"),
+                kind=body.kind,
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        # Keep sidebar chat title aligned with the session title.
+        title = session.get("title")
+        if title and title != config.get("name"):
+            next_cfg = dict(config)
+            next_cfg["name"] = title
+            upsert_configuration(next_cfg)
+        return session
+
+    @app.post("/api/sessions/{configuration_id}/switch-harness")
+    def sessions_switch_harness(
+        configuration_id: str, body: SwitchHarnessBody
+    ) -> dict[str, Any]:
+        if body.provider not in SUPPORTED_PROVIDERS:
+            raise HTTPException(400, "unsupported provider")
+        state = load_state()
+        config = next(
+            (
+                c
+                for c in state.get("configurations") or []
+                if c.get("id") == configuration_id
+            ),
+            None,
+        )
+        if config is None:
+            raise HTTPException(404, "Configuration not found")
+        from_provider = body.fromProvider or config.get("provider")
+        # Keep configuration provider in sync with the session harness.
+        if config.get("provider") != body.provider:
+            next_cfg = dict(config)
+            next_cfg["provider"] = body.provider
+            upsert_configuration(next_cfg)
+        return switch_harness(
+            configuration_id,
+            to_provider=body.provider,
+            from_provider=from_provider,
+        )
 
     assets = static_dir()
     assets.mkdir(parents=True, exist_ok=True)

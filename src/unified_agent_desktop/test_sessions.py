@@ -1,0 +1,83 @@
+"""Unit tests for durable sessions + harness transfer + search."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from unified_agent_desktop import sessions, store
+
+
+@pytest.fixture()
+def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("UAD_DATA_DIR", str(tmp_path))
+    return tmp_path
+
+
+def _make_config(provider: str = "claude-code") -> dict:
+    cfg = store.create_blank_configuration(provider, "Test chat")
+    return store.upsert_configuration(cfg)
+
+
+def test_append_and_persist(data_dir: Path) -> None:
+    cfg = _make_config()
+    session = sessions.append_message(
+        cfg["id"], role="user", content="hello persistence", provider="claude-code"
+    )
+    assert len(session["messages"]) == 1
+    path = data_dir / "sessions" / f"{cfg['id']}.json"
+    assert path.is_file()
+    reloaded = sessions.load_session(cfg["id"])
+    assert reloaded is not None
+    assert reloaded["messages"][0]["content"] == "hello persistence"
+
+
+def test_harness_switch_keeps_history(data_dir: Path) -> None:
+    cfg = _make_config("claude-code")
+    sessions.append_message(
+        cfg["id"], role="user", content="before switch", provider="claude-code"
+    )
+    sessions.append_message(
+        cfg["id"],
+        role="assistant",
+        content="ack",
+        provider="claude-code",
+    )
+    next_session = sessions.switch_harness(
+        cfg["id"], to_provider="codex", from_provider="claude-code"
+    )
+    assert next_session["provider"] == "codex"
+    contents = [m["content"] for m in next_session["messages"]]
+    assert "before switch" in contents
+    assert "ack" in contents
+    assert any(m.get("kind") == "harness_switch" for m in next_session["messages"])
+    assert len(next_session["harnessSwitches"]) == 1
+
+
+def test_search_messages(data_dir: Path) -> None:
+    cfg = _make_config()
+    sessions.append_message(
+        cfg["id"],
+        role="user",
+        content="Find the unique zebra token later",
+        provider="claude-code",
+    )
+    result = sessions.search_messages("zebra")
+    assert result["query"] == "zebra"
+    assert len(result["hits"]) == 1
+    assert result["hits"][0]["configurationId"] == cfg["id"]
+    assert "zebra" in result["hits"][0]["snippet"].lower()
+
+
+def test_delete_configuration_removes_session(data_dir: Path) -> None:
+    cfg = _make_config()
+    sessions.append_message(cfg["id"], role="user", content="gone soon")
+    store.delete_configuration(cfg["id"])
+    assert sessions.load_session(cfg["id"]) is None
+    assert not (data_dir / "sessions" / f"{cfg['id']}.json").exists()
+
+
+def test_empty_search(data_dir: Path) -> None:
+    assert sessions.search_messages("   ")["hits"] == []
