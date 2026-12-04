@@ -8,6 +8,14 @@ import {
   type HostIdentity,
   type ProviderKind,
 } from "../../../shared/types";
+import {
+  loadNotifyOnChatComplete,
+  saveNotifyOnChatComplete,
+} from "../lib/localPrefs";
+import {
+  ensureNotificationPermission,
+  notificationPermission,
+} from "../lib/notifications";
 import { ConfigEditor } from "./ConfigEditor";
 import { HarnessLogo } from "./HarnessLogo";
 
@@ -43,6 +51,10 @@ export function SettingsPage({
   const [harnesses, setHarnesses] = useState<HarnessOverviewRow[] | null>(null);
   const [harnessBusy, setHarnessBusy] = useState<ProviderKind | null>(null);
   const [harnessNote, setHarnessNote] = useState<string | null>(null);
+  const [notifyOnComplete, setNotifyOnComplete] = useState(() =>
+    loadNotifyOnChatComplete(),
+  );
+  const [notifyNote, setNotifyNote] = useState<string | null>(null);
 
   const refreshOverview = () => {
     void api
@@ -371,8 +383,8 @@ export function SettingsPage({
         <section className="settings-section">
           <h3>This computer</h3>
           <p className="settings-lede">
-            Local identity for Agent Cowork on this machine. Nothing is synced
-            remotely.
+            Local identity and browser prefs for Agent Cowork on this machine.
+            Nothing is synced remotely.
           </p>
           <div className="settings-group">
             <div className="settings-identity">
@@ -394,6 +406,53 @@ export function SettingsPage({
                 </div>
               </div>
             </div>
+            <div className="settings-pref-row">
+              <div className="settings-pref-copy">
+                <span>Notify when a chat completes</span>
+                <span className="muted settings-pref-hint">
+                  Browser notification when a turn finishes (works in a
+                  background tab). Off by default.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="settings-switch"
+                role="switch"
+                aria-checked={notifyOnComplete}
+                aria-label="Notify when a chat completes"
+                onClick={() => {
+                  void (async () => {
+                    const next = !notifyOnComplete;
+                    setNotifyNote(null);
+                    if (next) {
+                      const perm = await ensureNotificationPermission();
+                      if (perm === "unsupported") {
+                        setNotifyNote(
+                          "Notifications are not available in this browser.",
+                        );
+                        return;
+                      }
+                      if (perm !== "granted") {
+                        setNotifyNote(
+                          "Notification permission was denied. Enable it in the browser site settings, then try again.",
+                        );
+                        return;
+                      }
+                    }
+                    saveNotifyOnChatComplete(next);
+                    setNotifyOnComplete(next);
+                    if (next && notificationPermission() === "granted") {
+                      setNotifyNote(null);
+                    }
+                  })();
+                }}
+              >
+                <span className="settings-switch-thumb" aria-hidden />
+              </button>
+            </div>
+            {notifyNote ? (
+              <p className="muted settings-dedupe-note">{notifyNote}</p>
+            ) : null}
           </div>
         </section>
 

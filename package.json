@@ -9,7 +9,7 @@
     "build": "tsc --noEmit -p web/tsconfig.json && vite build --config web/vite.config.ts",
     "typecheck": "tsc --noEmit -p web/tsconfig.json",
     "lint:unused": "knip --include files,dependencies,unlisted,duplicates,exports,types,nsExports,classMembers,nsTypes,enumMembers --no-progress",
-    "test:routes": "npx --yes tsx web/src/lib/routes.test.ts",
+    "test:routes": "npx --yes tsx web/src/lib/routes.test.ts && npx --yes tsx web/src/lib/localPrefs.test.ts && npx --yes tsx web/src/lib/notifications.test.ts",
     "preview": "vite preview --config web/vite.config.ts"
   },
   "dependencies": {
