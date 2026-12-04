@@ -302,6 +302,10 @@ export function ConfigSidebar({
   // API already returns only configured/enabled harnesses.
   const visibleBudgets = budgets.filter((row) => row.present);
 
+  const isMac =
+    typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
+  const searchShortcut = isMac ? "⌘K" : "Ctrl+K";
+
   if (collapsed) {
     return (
       <aside className="sidebar sidebar-collapsed-rail" aria-label="Navigation">
@@ -332,6 +336,30 @@ export function ConfigSidebar({
             aria-hidden
           >
             <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="sidebar-rail-btn"
+          aria-label={`Search (${searchShortcut})`}
+          title={`Search (${searchShortcut})`}
+          aria-haspopup="dialog"
+          aria-expanded={searchOpen}
+          onClick={() => setSearchOpen(true)}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
           </svg>
         </button>
         <div className="sidebar-rail-spacer" />
@@ -382,6 +410,13 @@ export function ConfigSidebar({
             <circle cx="12" cy="12" r="3" />
           </svg>
         </button>
+        <SearchModal
+          open={searchOpen}
+          configs={configs}
+          recentlyOpenedIds={recentlyOpenedIds}
+          onClose={() => setSearchOpen(false)}
+          onSelect={handleSearchSelect}
+        />
       </aside>
     );
   }
@@ -466,7 +501,7 @@ export function ConfigSidebar({
             <path d="m20 20-3.5-3.5" />
           </svg>
           <span>Search…</span>
-          <kbd>{typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "⌘K" : "Ctrl+K"}</kbd>
+          <kbd>{searchShortcut}</kbd>
         </button>
       </div>
 
