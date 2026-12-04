@@ -83,6 +83,46 @@ def test_harness_switch_keeps_history(data_dir: Path) -> None:
     assert len(next_session["harnessSwitches"]) == 1
 
 
+def test_harness_switch_on_empty_thread_is_silent(data_dir: Path) -> None:
+    cfg = _make_config("claude-code")
+    sessions.ensure_session(cfg["id"])
+    next_session = sessions.switch_harness(
+        cfg["id"], to_provider="codex", from_provider="claude-code"
+    )
+    assert next_session["provider"] == "codex"
+    assert next_session["messages"] == []
+    assert len(next_session["harnessSwitches"]) == 1
+    assert sessions.session_message_count(cfg["id"]) == 0
+    assert not sessions.session_has_user_message(next_session)
+
+
+def test_harness_switch_strips_prior_switch_notes_when_still_empty(
+    data_dir: Path,
+) -> None:
+    """Legacy switch-only threads become empty again on the next silent switch."""
+    cfg = _make_config("claude-code")
+    session = sessions.ensure_session(cfg["id"])
+    session["messages"].append(
+        {
+            "id": "legacy-note",
+            "role": "system",
+            "content": "Switched harness from Claude Code to Codex.",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "provider": "codex",
+            "kind": "harness_switch",
+        }
+    )
+    sessions.save_session(session)
+    assert sessions.session_message_count(cfg["id"]) == 0
+
+    next_session = sessions.switch_harness(
+        cfg["id"], to_provider="cursor", from_provider="codex"
+    )
+    assert next_session["provider"] == "cursor"
+    assert next_session["messages"] == []
+    assert sessions.session_message_count(cfg["id"]) == 0
+
+
 def test_assistant_append_does_not_clobber_mid_turn_harness_switch(
     data_dir: Path,
 ) -> None:
@@ -140,6 +180,10 @@ def test_delete_configuration_removes_session(data_dir: Path) -> None:
 def test_list_sessions_hides_empty(data_dir: Path) -> None:
     empty = _make_config("claude-code")
     sessions.ensure_session(empty["id"])
+    switch_only = _make_config("cursor")
+    sessions.switch_harness(
+        switch_only["id"], to_provider="codex", from_provider="cursor"
+    )
     filled = _make_config("codex")
     sessions.append_message(
         filled["id"], role="user", content="visible chat", provider="codex"
@@ -147,10 +191,12 @@ def test_list_sessions_hides_empty(data_dir: Path) -> None:
     all_summaries = sessions.list_sessions()
     ids = {s["configurationId"] for s in all_summaries}
     assert empty["id"] in ids
+    assert switch_only["id"] in ids
     assert filled["id"] in ids
     non_empty = sessions.list_sessions(include_empty=False)
     non_ids = {s["configurationId"] for s in non_empty}
     assert empty["id"] not in non_ids
+    assert switch_only["id"] not in non_ids
     assert filled["id"] in non_ids
     assert all(s["messageCount"] > 0 for s in non_empty)
 
@@ -192,3 +238,27 @@ def test_build_turn_prompt_includes_history(data_dir: Path) -> None:
     assert "ok" in prompt
     assert prompt.endswith("second")
     assert "Prior messages for context" in prompt
+
+
+def test_build_turn_prompt_excludes_model_switch_notes(data_dir: Path) -> None:
+    cfg = _make_config()
+    sessions.append_message(
+        cfg["id"], role="user", content="hello", provider="claude-code"
+    )
+    session = sessions.load_session(cfg["id"])
+    assert session is not None
+    session["messages"].append(
+        {
+            "id": "model-note",
+            "role": "system",
+            "content": "Switched model to opus.",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "provider": "claude-code",
+            "kind": "model_switch",
+        }
+    )
+    sessions.save_session(session)
+    prompt = sessions.build_turn_prompt(cfg["id"])
+    assert prompt == "hello"
+    assert "opus" not in prompt
+    assert "Switched model" not in prompt
