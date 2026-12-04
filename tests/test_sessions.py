@@ -55,6 +55,34 @@ def test_harness_switch_keeps_history(data_dir: Path) -> None:
     assert len(next_session["harnessSwitches"]) == 1
 
 
+def test_assistant_append_does_not_clobber_mid_turn_harness_switch(
+    data_dir: Path,
+) -> None:
+    """In-flight assistant replies must not undo a mid-stream harness switch."""
+    cfg = _make_config("claude-code")
+    sessions.append_message(
+        cfg["id"], role="user", content="hi", provider="claude-code"
+    )
+    switched = sessions.switch_harness(
+        cfg["id"], to_provider="codex", from_provider="claude-code"
+    )
+    assert switched["provider"] == "codex"
+    assert any(m.get("kind") == "harness_switch" for m in switched["messages"])
+
+    # Simulate the in-flight turn finishing on the old harness.
+    done = sessions.append_message(
+        cfg["id"],
+        role="assistant",
+        content="reply from the original harness",
+        provider="claude-code",
+    )
+    assert done["provider"] == "codex"
+    assert any(m.get("kind") == "harness_switch" for m in done["messages"])
+    assistant = done["messages"][-1]
+    assert assistant["role"] == "assistant"
+    assert assistant["provider"] == "claude-code"
+
+
 def test_search_messages(data_dir: Path) -> None:
     cfg = _make_config()
     cfg["workspacePath"] = "/tmp/zebra-project"

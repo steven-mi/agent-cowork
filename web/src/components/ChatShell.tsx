@@ -74,12 +74,19 @@ export function ChatShell({
   const [streamThinking, setStreamThinking] = useState("");
   const [thinkingOpen, setThinkingOpen] = useState(true);
   const [cursorLoginBusy, setCursorLoginBusy] = useState(false);
+  /** Harness chosen while a turn is streaming — applied after the stream ends. */
+  const [pendingHarness, setPendingHarness] = useState<ProviderKind | null>(
+    null,
+  );
+  const pendingHarnessRef = useRef<ProviderKind | null>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const noActiveHarness = enabledProviders.length === 0;
 
   useEffect(() => {
+    pendingHarnessRef.current = null;
+    setPendingHarness(null);
     if (!config || noActiveHarness) {
       setSession(null);
       setError(null);
@@ -134,7 +141,8 @@ export function ChatShell({
 
   // Chips: Active harnesses only — never invent Claude when none are Active.
   const harnesses: ProviderKind[] = [...enabledProviders];
-  const activeProvider: ProviderKind | null = (() => {
+  /** Session/home harness that is actually committed (not a mid-stream queue). */
+  const committedProvider: ProviderKind | null = (() => {
     if (harnesses.length === 0) return null;
     const sessionProvider = session?.provider as ProviderKind | null | undefined;
     if (sessionProvider && harnesses.includes(sessionProvider)) {
@@ -144,32 +152,68 @@ export function ChatShell({
     if (config && harnesses.includes(config.provider)) return config.provider;
     return harnesses[0] ?? null;
   })();
+  /** Chip highlight — may preview a queued mid-stream switch without claiming it. */
+  const activeProvider: ProviderKind | null =
+    pendingHarness && harnesses.includes(pendingHarness)
+      ? pendingHarness
+      : committedProvider;
   const activeModel = normalizeHarnessModelId(
     activeProvider ? harnessModels[activeProvider] : undefined,
   );
+
+  function clearPendingHarness() {
+    pendingHarnessRef.current = null;
+    setPendingHarness(null);
+  }
+
+  async function applyHarnessSwitch(
+    provider: ProviderKind,
+    fromProvider: ProviderKind,
+  ) {
+    if (!config || switching) return;
+    if (provider === fromProvider) {
+      clearPendingHarness();
+      return;
+    }
+    setSwitching(true);
+    setError(null);
+    try {
+      const next = await api.switchHarness(config.id, provider, fromProvider);
+      setSession(next);
+      onHarnessChange(provider);
+      onSessionUpdated?.();
+      clearPendingHarness();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      clearPendingHarness();
+    } finally {
+      setSwitching(false);
+    }
+  }
 
   async function selectHarness(provider: ProviderKind) {
     if (!config) {
       onHarnessChange(provider);
       return;
     }
-    if (!activeProvider || provider === activeProvider || switching) return;
-    setSwitching(true);
-    setError(null);
-    try {
-      const next = await api.switchHarness(
-        config.id,
-        provider,
-        activeProvider,
-      );
-      setSession(next);
+    const current = committedProvider;
+    if (!current || switching) return;
+
+    // Mid-stream: queue until the turn finishes — never post a switch note early.
+    if (sending) {
+      if (provider === current) {
+        clearPendingHarness();
+        onHarnessChange(current);
+        return;
+      }
+      pendingHarnessRef.current = provider;
+      setPendingHarness(provider);
       onHarnessChange(provider);
-      onSessionUpdated?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSwitching(false);
+      return;
     }
+
+    if (provider === current) return;
+    await applyHarnessSwitch(provider, current);
   }
 
   async function selectModel(modelId: string) {
@@ -191,7 +235,9 @@ export function ChatShell({
   }
 
   async function send() {
-    if (!config || !activeProvider || sending) return;
+    // Always send on the committed harness — ignore a queued mid-stream preview.
+    const turnProvider = committedProvider;
+    if (!config || !turnProvider || sending) return;
     const content = draft.trim();
     if (!content) return;
     const chatId = config.id;
@@ -206,7 +252,7 @@ export function ChatShell({
     try {
       const finalEvent = await api.sendTurnStream(
         chatId,
-        { content, provider: activeProvider },
+        { content, provider: turnProvider },
         (event) => {
           const type = String(event.type || "");
           if (type === "session" && event.session) {
@@ -257,7 +303,7 @@ export function ChatShell({
         try {
           const result = await api.sendTurn(chatId, {
             content,
-            provider: activeProvider,
+            provider: turnProvider,
           });
           setSession(result.session);
           onSessionUpdated?.();
@@ -272,11 +318,18 @@ export function ChatShell({
         }
       }
     } finally {
+      const queued = pendingHarnessRef.current;
       setSendingId((prev) => (prev === chatId ? null : prev));
       onWorkingChange?.(chatId, false);
       setStreamStatus(null);
       setStreamDraft("");
       setStreamThinking("");
+      // Apply after the turn completes so the switch note matches reality.
+      if (queued && queued !== turnProvider) {
+        await applyHarnessSwitch(queued, turnProvider);
+      } else {
+        clearPendingHarness();
+      }
     }
   }
 
