@@ -1,12 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BudgetPanel } from "./components/BudgetPanel";
 import { ChatShell } from "./components/ChatShell";
-import { ConfigEditor } from "./components/ConfigEditor";
 import { ConfigSidebar } from "./components/ConfigSidebar";
 import { FirstRun } from "./components/FirstRun";
 import { LogoMark } from "./components/LogoMark";
 import { SettingsPage } from "./components/SettingsPage";
 import { api } from "./lib/api";
+import {
+  useAppRoute,
+  useSettingsReturnPath,
+  navigate as navigateTo,
+} from "./lib/navigation";
+import {
+  DEFAULT_PATH,
+  chatPath,
+  parsePath,
+  pathFor,
+  settingsPath,
+} from "./lib/routes";
 import type {
   AgentConfiguration,
   AppState,
@@ -17,31 +28,24 @@ import type {
 import { enabledProvidersFromConfigs } from "../../shared/types";
 
 export default function App() {
+  const { pathname, route } = useAppRoute();
+  const { rememberReturnPath, consumeReturnPath } = useSettingsReturnPath();
+
   const [state, setState] = useState<AppState | null>(null);
   const [listedIds, setListedIds] = useState<Set<string>>(() => new Set());
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [dataDir, setDataDir] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [usage, setUsage] = useState<UsageSnapshot | null>(null);
   const [harness, setHarness] = useState<ProviderKind>("claude-code");
-  const [view, setView] = useState<"chat" | "settings">("chat");
-  /** Page to restore when leaving Settings (Save / Enable / Done). */
-  const [settingsReturnView, setSettingsReturnView] = useState<"chat">("chat");
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
   const [focusMessageId, setFocusMessageId] = useState<string | null>(null);
 
-  const openSettings = useCallback(() => {
-    setSettingsReturnView(view === "settings" ? "chat" : view);
-    setEditingId(null);
-    setView("settings");
-  }, [view]);
-
-  const leaveSettings = useCallback(() => {
-    setEditingId(null);
-    // Restore whatever was open before Settings — do not select/open a chat.
-    setView(settingsReturnView);
-  }, [settingsReturnView]);
+  const view = route.name;
+  const selectedId =
+    route.name === "chat" ? route.configurationId : null;
+  const settingsProvider =
+    route.name === "settings" ? route.provider : null;
 
   const refresh = useCallback(async () => {
     const [next, dir, sessions] = await Promise.all([
@@ -53,11 +57,6 @@ export default function App() {
     setDataDir(dir.path);
     const withMessages = new Set(sessions.map((s) => s.configurationId));
     setListedIds(withMessages);
-    setSelectedId((prev) => {
-      if (prev && next.configurations.some((c) => c.id === prev)) return prev;
-      const firstListed = next.configurations.find((c) => withMessages.has(c.id));
-      return firstListed?.id ?? null;
-    });
   }, []);
 
   useEffect(() => {
@@ -68,6 +67,43 @@ export default function App() {
 
   useEffect(() => {
     void api.hostIdentity().then(setIdentity).catch(() => setIdentity(null));
+  }, []);
+
+  // Canonicalize `/`, unknown paths, and invalid `/settings/:provider` segments.
+  useEffect(() => {
+    const path = window.location.pathname.replace(/\/+$/, "") || "/";
+    const canonical = pathFor(parsePath(path));
+    if (path === "/" || path !== canonical) {
+      navigateTo(canonical === "/chat" && path === "/" ? DEFAULT_PATH : canonical, {
+        replace: true,
+      });
+    }
+  }, [pathname]);
+
+  // When landing on `/chat` with no id, keep selection empty (empty state).
+  // Stale `/chat/:id` that no longer exists → fall back to `/chat`.
+  useEffect(() => {
+    if (!state || route.name !== "chat" || !route.configurationId) return;
+    const exists = state.configurations.some((c) => c.id === route.configurationId);
+    if (!exists) {
+      navigateTo(DEFAULT_PATH, { replace: true });
+    }
+  }, [state, route]);
+
+  const openSettings = useCallback(() => {
+    rememberReturnPath(pathname);
+    setEditingId(null);
+    navigateTo(settingsPath());
+  }, [pathname, rememberReturnPath]);
+
+  const leaveSettings = useCallback(() => {
+    setEditingId(null);
+    navigateTo(consumeReturnPath());
+  }, [consumeReturnPath]);
+
+  const goChat = useCallback((configurationId?: string | null) => {
+    setEditingId(null);
+    navigateTo(chatPath(configurationId));
   }, []);
 
   const selected = useMemo(
@@ -116,6 +152,11 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [focusMessageId]);
 
+  // Clear sheet editor when leaving chat routes.
+  useEffect(() => {
+    if (view !== "chat") setEditingId(null);
+  }, [view]);
+
   if (error) {
     return (
       <div className="first-run">
@@ -159,32 +200,26 @@ export default function App() {
         defaultProvider={defaultProvider}
         settingsOpen={view === "settings"}
         onSelect={(id) => {
-          setView("chat");
-          setSelectedId(id);
+          goChat(id);
         }}
         onCreated={(config: AgentConfiguration) => {
           void refresh().then(() => {
-            setView("chat");
-            setSelectedId(config.id);
+            goChat(config.id);
           });
         }}
         onDeleted={(id) => {
           setEditingId((prev) => (prev === id ? null : prev));
-          void refresh();
-        }}
-        onEdit={(id) => {
-          setView("chat");
-          setEditingId(id);
+          void refresh().then(() => {
+            if (selectedId === id) goChat(null);
+          });
         }}
         onOpenSettings={openSettings}
         onNeedHarness={() => {
           setEditingId(null);
-          setSelectedId(null);
-          setView("chat");
+          goChat(null);
         }}
         onJumpToMessage={(configurationId, messageId) => {
-          setView("chat");
-          setSelectedId(configurationId);
+          goChat(configurationId);
           setFocusMessageId(messageId);
         }}
       />
@@ -194,34 +229,31 @@ export default function App() {
             configs={state.configurations}
             dataDir={dataDir}
             identity={identity}
+            activeProvider={settingsProvider}
             editingConfig={editing}
+            onOpenProvider={(provider) => {
+              navigateTo(settingsPath(provider));
+            }}
+            onCloseProvider={() => {
+              setEditingId(null);
+              navigateTo(settingsPath());
+            }}
             onEditConfig={(id) => {
               // Stay in Settings — never navigate to chat for harness setup.
               setEditingId(id);
             }}
-            onCloseEditor={() => setEditingId(null)}
             onReturnPrevious={leaveSettings}
             onDeleted={(id) => {
               setEditingId((prev) => (prev === id ? null : prev));
-              setSelectedId((prev) => (prev === id ? null : prev));
-              void refresh();
+              void refresh().then(() => {
+                navigateTo(settingsPath());
+              });
             }}
             onStateRefresh={() => void refresh()}
             onClose={leaveSettings}
           />
         ) : (
           <>
-            {editing ? (
-              <ConfigEditor
-                config={editing}
-                onSaved={() => void refresh()}
-                onDeleted={() => {
-                  setEditingId(null);
-                  void refresh();
-                }}
-                onClose={() => setEditingId(null)}
-              />
-            ) : null}
             <ChatShell
               config={selected}
               usage={usage}

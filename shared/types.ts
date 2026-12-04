@@ -205,11 +205,11 @@ export const HARNESS_MODEL_CLI: Record<
   ProviderKind,
   { flag: string; wired: boolean }
 > = {
-  "claude-code": { flag: "--model", wired: false },
-  codex: { flag: "--model", wired: false },
-  cursor: { flag: "--model", wired: false },
+  "claude-code": { flag: "--model", wired: true },
+  codex: { flag: "--model", wired: true },
+  cursor: { flag: "--model", wired: true },
   antigravity: { flag: "--model", wired: true },
-  pi: { flag: "--model", wired: false },
+  pi: { flag: "--model", wired: true },
 };
 
 export function normalizeHarnessModelId(model?: string | null): string {

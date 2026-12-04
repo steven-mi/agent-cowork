@@ -99,11 +99,11 @@ HARNESS_MODELS: dict[str, list[dict[str, str]]] = {
 
 # Adapters that already append --model when spawning.
 HARNESS_MODEL_CLI: dict[str, dict[str, Any]] = {
-    "claude-code": {"flag": "--model", "wired": False},
-    "codex": {"flag": "--model", "wired": False},
-    "cursor": {"flag": "--model", "wired": False},
+    "claude-code": {"flag": "--model", "wired": True},
+    "codex": {"flag": "--model", "wired": True},
+    "cursor": {"flag": "--model", "wired": True},
     "antigravity": {"flag": "--model", "wired": True},
-    "pi": {"flag": "--model", "wired": False},
+    "pi": {"flag": "--model", "wired": True},
 }
 
 

@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
-from .adapters import get_adapter_status, run_antigravity_oneshot
+from .adapters import get_adapter_status, run_adapter
 from .host_identity import host_identity
 from .paths import data_root
 from .sessions import (
@@ -76,6 +76,13 @@ class AdapterRunBody(BaseModel):
     prompt: str
     configurationId: str | None = None
     dryRun: bool = False
+
+
+class SessionTurnBody(BaseModel):
+    """User message + live harness reply in one request."""
+
+    content: str
+    provider: str | None = None
 
 
 class SessionMessageBody(BaseModel):
@@ -227,37 +234,51 @@ def create_app() -> FastAPI:
                 raise HTTPException(400, "configuration provider mismatch")
         return get_adapter_status(provider, config)
 
-    @app.post("/api/adapters/antigravity/run")
-    def antigravity_run(body: AdapterRunBody) -> dict[str, Any]:
-        """One-shot Antigravity headless run (or dry-run command preview)."""
-        config: dict[str, Any] | None = None
-        if body.configurationId:
-            config = next(
-                (
-                    c
-                    for c in load_state()["configurations"]
-                    if c.get("id") == body.configurationId
-                ),
-                None,
-            )
-            if config is None:
-                raise HTTPException(404, "Configuration not found")
-            if config.get("provider") != "antigravity":
-                raise HTTPException(400, "configuration is not antigravity")
-        status = get_adapter_status("antigravity", config)
-        if body.dryRun:
-            from .adapters.antigravity import build_command
+    def _config_for_adapter(
+        provider: str, configuration_id: str | None
+    ) -> dict[str, Any] | None:
+        if not configuration_id:
+            return None
+        config = next(
+            (
+                c
+                for c in load_state()["configurations"]
+                if c.get("id") == configuration_id
+            ),
+            None,
+        )
+        if config is None:
+            raise HTTPException(404, "Configuration not found")
+        if config.get("provider") != provider:
+            raise HTTPException(400, "configuration provider mismatch")
+        return config
 
+    def _run_adapter_request(provider: str, body: AdapterRunBody) -> dict[str, Any]:
+        if provider not in SUPPORTED_PROVIDERS:
+            raise HTTPException(400, "unsupported provider")
+        config = _config_for_adapter(provider, body.configurationId)
+        status = get_adapter_status(provider, config)
+        if body.dryRun:
             return {
                 "ok": True,
                 "dryRun": True,
                 "available": status["available"],
-                "command": build_command(body.prompt, config=config),
+                "command": status.get("commandExample") or [],
                 "message": status["message"],
             }
         if not status["available"]:
             raise HTTPException(503, status["message"])
-        return run_antigravity_oneshot(body.prompt, config=config)
+        return run_adapter(provider, body.prompt, config=config)
+
+    @app.post("/api/adapters/{provider}/run")
+    def adapter_run(provider: str, body: AdapterRunBody) -> dict[str, Any]:
+        """One-shot headless run for any wired harness (or dry-run preview)."""
+        return _run_adapter_request(provider, body)
+
+    @app.post("/api/adapters/antigravity/run")
+    def antigravity_run(body: AdapterRunBody) -> dict[str, Any]:
+        """Back-compat alias for `/api/adapters/antigravity/run`."""
+        return _run_adapter_request("antigravity", body)
 
     @app.delete("/api/configurations/{config_id}")
     def remove_configuration(config_id: str) -> dict[str, bool]:
@@ -374,6 +395,99 @@ def create_app() -> FastAPI:
             next_cfg["name"] = title
             upsert_configuration(next_cfg)
         return session
+
+    @app.post("/api/sessions/{configuration_id}/turn")
+    def sessions_turn(configuration_id: str, body: SessionTurnBody) -> dict[str, Any]:
+        """Persist the user message, run the Active harness CLI, persist the reply."""
+        content = (body.content or "").strip()
+        if not content:
+            raise HTTPException(400, "content is required")
+        state = load_state()
+        config = next(
+            (
+                c
+                for c in state.get("configurations") or []
+                if c.get("id") == configuration_id
+            ),
+            None,
+        )
+        if config is None:
+            raise HTTPException(404, "Configuration not found")
+        if config.get("enabled") is False:
+            raise HTTPException(400, "Harness is deactivated — enable it in Settings")
+        provider = body.provider or config.get("provider")
+        if provider not in SUPPORTED_PROVIDERS:
+            raise HTTPException(400, "unsupported provider")
+        if config.get("provider") != provider:
+            # Keep config provider aligned with the selected chat harness.
+            config = dict(config)
+            config["provider"] = provider
+            config = upsert_configuration(config)
+
+        try:
+            session = append_message(
+                configuration_id,
+                role="user",
+                content=content,
+                provider=provider,
+                kind="chat",
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+        title = session.get("title")
+        if title and title != config.get("name"):
+            next_cfg = dict(config)
+            next_cfg["name"] = title
+            config = upsert_configuration(next_cfg)
+
+        status = get_adapter_status(str(provider), config)
+        if not status.get("available"):
+            session = append_message(
+                configuration_id,
+                role="assistant",
+                content=(
+                    f"{status.get('message') or 'Harness CLI unavailable.'} "
+                    "Install/sign in on this Mac, then retry."
+                ),
+                provider=provider,
+                kind="chat",
+            )
+            return {
+                "ok": False,
+                "session": session,
+                "adapter": status,
+                "error": status.get("message"),
+            }
+
+        result = run_adapter(str(provider), content, config=config)
+        reply = (result.get("text") or "").strip()
+        if not reply:
+            reply = (
+                result.get("error")
+                or status.get("message")
+                or "Harness returned an empty reply."
+            )
+        session = append_message(
+            configuration_id,
+            role="assistant",
+            content=reply,
+            provider=provider,
+            kind="chat",
+        )
+        return {
+            "ok": bool(result.get("ok")),
+            "session": session,
+            "adapter": {
+                "provider": provider,
+                "available": True,
+                "binary": status.get("binary"),
+                "command": result.get("command"),
+                "returncode": result.get("returncode"),
+                "error": result.get("error"),
+            },
+            "error": None if result.get("ok") else result.get("error"),
+        }
 
     def _config_for_provider(provider: str) -> dict[str, Any] | None:
         state = load_state()

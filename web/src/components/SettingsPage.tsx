@@ -15,10 +15,13 @@ interface Props {
   configs: AgentConfiguration[];
   dataDir: string;
   identity: HostIdentity | null;
+  /** Provider segment from `/settings/:provider`, or null on `/settings`. */
+  activeProvider: ProviderKind | null;
   editingConfig: AgentConfiguration | null;
+  onOpenProvider: (provider: ProviderKind) => void;
+  onCloseProvider: () => void;
   onEditConfig: (id: string) => void;
-  onCloseEditor: () => void;
-  /** Leave Settings and restore the page that was open before. */
+  /** Leave Settings and restore the prior route (Save / Enable / Done). */
   onReturnPrevious: () => void;
   onDeleted: (id: string) => void;
   onStateRefresh: () => void;
@@ -29,9 +32,11 @@ export function SettingsPage({
   configs,
   dataDir,
   identity,
+  activeProvider,
   editingConfig,
+  onOpenProvider,
+  onCloseProvider,
   onEditConfig,
-  onCloseEditor,
   onReturnPrevious,
   onDeleted,
   onStateRefresh,
@@ -40,8 +45,6 @@ export function SettingsPage({
   const [harnesses, setHarnesses] = useState<HarnessOverviewRow[] | null>(null);
   const [harnessBusy, setHarnessBusy] = useState<ProviderKind | null>(null);
   const [harnessNote, setHarnessNote] = useState<string | null>(null);
-  /** Setup-only panel when the harness CLI/config is not detected on this Mac. */
-  const [setupProvider, setSetupProvider] = useState<ProviderKind | null>(null);
 
   const refreshOverview = () => {
     void api
@@ -82,15 +85,39 @@ export function SettingsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once on open
   }, []);
 
-  const editingRow = useMemo(() => {
-    if (!editingConfig || !harnesses) return null;
-    return harnesses.find((r) => r.provider === editingConfig.provider) ?? null;
-  }, [editingConfig, harnesses]);
+  const activeRow = useMemo(() => {
+    if (!activeProvider || !harnesses) return null;
+    return harnesses.find((r) => r.provider === activeProvider) ?? null;
+  }, [activeProvider, harnesses]);
 
-  const setupRow = useMemo(() => {
-    if (!setupProvider || !harnesses) return null;
-    return harnesses.find((r) => r.provider === setupProvider) ?? null;
-  }, [setupProvider, harnesses]);
+  // Deep-link `/settings/:provider` when detected: ensure a profile exists for the editor.
+  useEffect(() => {
+    if (!activeProvider || !activeRow) return;
+    if (!activeRow.detected) return;
+    if (editingConfig?.provider === activeProvider) return;
+    if (activeRow.configId) {
+      onEditConfig(activeRow.configId);
+      return;
+    }
+    let cancelled = false;
+    void api
+      .createConfiguration(activeProvider, undefined, { enabled: false })
+      .then((config) => {
+        if (cancelled) return;
+        onStateRefresh();
+        onEditConfig(config.id);
+        refreshOverview();
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setHarnessNote(err instanceof Error ? err.message : String(err));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- route-driven
+  }, [activeProvider, activeRow?.detected, activeRow?.configId]);
 
   async function toggleEnabled(row: HarnessOverviewRow) {
     if (!row.configId) return;
@@ -121,25 +148,17 @@ export function SettingsPage({
     setHarnessBusy(row.provider);
     setHarnessNote(null);
     try {
-      // Undetected: setup instructions only — never open the config editor.
-      if (!row.detected) {
-        setSetupProvider(row.provider);
-        onCloseEditor();
-        return;
-      }
-
-      // Detected: open / create the profile editor (no setup block).
-      setSetupProvider(null);
-      if (row.status === "not_configured" || !row.configId) {
+      onOpenProvider(row.provider);
+      if (row.detected && (row.status === "not_configured" || !row.configId)) {
         const config = await api.createConfiguration(row.provider, undefined, {
           enabled: false,
         });
         onStateRefresh();
         onEditConfig(config.id);
-      } else {
+        refreshOverview();
+      } else if (row.detected && row.configId) {
         onEditConfig(row.configId);
       }
-      refreshOverview();
     } catch (err) {
       setHarnessNote(err instanceof Error ? err.message : String(err));
     } finally {
@@ -147,71 +166,25 @@ export function SettingsPage({
     }
   }
 
-  if (setupProvider) {
+  if (activeProvider) {
     const label =
-      setupRow?.label ?? PROVIDER_LABELS[setupProvider] ?? setupProvider;
+      activeRow?.label ?? PROVIDER_LABELS[activeProvider] ?? activeProvider;
     const setup =
-      setupRow?.setupInstructions ??
-      HARNESS_SETUP_INSTRUCTIONS[setupProvider] ??
+      activeRow?.setupInstructions ??
+      HARNESS_SETUP_INSTRUCTIONS[activeProvider] ??
       [];
-    return (
-      <main className="settings-page">
-        <header className="settings-top">
-          <div>
-            <h2>Settings</h2>
-            <p className="support">{label} setup</p>
-          </div>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => setSetupProvider(null)}
-          >
-            Back
-          </button>
-        </header>
-        <div className="settings-body settings-body-editor">
-          <div className="settings-banner warn">
-            <strong>Not detected on this Mac</strong>
-            <span>
-              Install and sign in to {label} first. The profile editor appears
-              here once Agent Cowork can find it.
-            </span>
-          </div>
-          {setup.length > 0 ? (
-            <div className="settings-setup">
-              <h3>Setup</h3>
-              <ol>
-                {setup.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
-        </div>
-      </main>
-    );
-  }
+    const detected = activeRow?.detected === true;
 
-  if (editingConfig) {
-    const detected = editingRow?.detected === true;
-    const setup =
-      editingRow?.setupInstructions ??
-      HARNESS_SETUP_INSTRUCTIONS[editingConfig.provider] ??
-      [];
-    const deactivated = editingConfig.enabled === false;
-
-    // Safety: if detection flipped off while editing, show setup only.
+    // Undetected → setup instructions only (no config editor).
     if (!detected) {
       return (
         <main className="settings-page">
           <header className="settings-top">
             <div>
               <h2>Settings</h2>
-              <p className="support">
-                {editingRow?.label ?? editingConfig.name} setup
-              </p>
+              <p className="support">{label} setup</p>
             </div>
-            <button type="button" className="btn ghost" onClick={onCloseEditor}>
+            <button type="button" className="btn ghost" onClick={onCloseProvider}>
               Back
             </button>
           </header>
@@ -219,8 +192,8 @@ export function SettingsPage({
             <div className="settings-banner warn">
               <strong>Not detected on this Mac</strong>
               <span>
-                Finish installing this harness, then return here to edit the
-                profile.
+                Install and sign in to {label} first. The profile editor appears
+                here once Agent Cowork can find it.
               </span>
             </div>
             {setup.length > 0 ? (
@@ -238,16 +211,36 @@ export function SettingsPage({
       );
     }
 
+    if (!editingConfig || editingConfig.provider !== activeProvider) {
+      return (
+        <main className="settings-page">
+          <header className="settings-top">
+            <div>
+              <h2>Settings</h2>
+              <p className="support">{label} profile</p>
+            </div>
+            <button type="button" className="btn ghost" onClick={onCloseProvider}>
+              Back
+            </button>
+          </header>
+          <div className="settings-body">
+            <p className="muted">Opening profile…</p>
+          </div>
+        </main>
+      );
+    }
+
+    const deactivated = editingConfig.enabled === false;
     return (
       <main className="settings-page">
         <header className="settings-top">
           <div>
             <h2>Settings</h2>
             <p className="support">
-              {editingRow?.label ?? editingConfig.name} profile
+              {activeRow?.label ?? editingConfig.name} profile
             </p>
           </div>
-          <button type="button" className="btn ghost" onClick={onCloseEditor}>
+          <button type="button" className="btn ghost" onClick={onCloseProvider}>
             Back
           </button>
         </header>
@@ -270,13 +263,12 @@ export function SettingsPage({
             }}
             onDeleted={() => {
               const id = editingConfig.id;
-              onCloseEditor();
               onDeleted(id);
               refreshOverview();
             }}
-            // Close returns to the Settings overview (not chat).
-            onBack={onCloseEditor}
-            // Save / Enable leave Settings and restore the prior page.
+            // Close returns to `/settings` overview.
+            onBack={onCloseProvider}
+            // Save / Enable restore the prior route (e.g. `/chat/...`).
             onClose={onReturnPrevious}
           />
         </div>

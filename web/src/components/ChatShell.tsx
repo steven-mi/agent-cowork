@@ -167,22 +167,16 @@ export function ChatShell({
     setSending(true);
     setError(null);
     try {
-      let next = await api.appendMessage(config.id, {
-        role: "user",
+      const result = await api.sendTurn(config.id, {
         content,
         provider: activeProvider,
       });
-      // Local stub until harness adapters stream replies — still persisted.
-      next = await api.appendMessage(config.id, {
-        role: "assistant",
-        content:
-          `Saved locally. ${PROVIDER_LABELS[activeProvider]} adapter will reply here once wired ` +
-          `(history stays with this chat if you switch harnesses).`,
-        provider: activeProvider,
-      });
-      setSession(next);
+      setSession(result.session);
       setDraft("");
       onSessionUpdated?.();
+      if (!result.ok && result.error) {
+        setError(result.error);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

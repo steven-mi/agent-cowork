@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  HARNESS_MODEL_CLI,
   HARNESS_MODELS,
   normalizeHarnessModelId,
   type HarnessModelOption,
@@ -15,6 +14,27 @@ interface Props {
   onChange: (modelId: string) => void;
 }
 
+function ChevronDown({ open }: { open: boolean }) {
+  return (
+    <svg
+      className={`model-picker-chevron${open ? " open" : ""}`}
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      aria-hidden
+    >
+      <path
+        d="M2.5 4.25L6 7.75L9.5 4.25"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function ModelPicker({
   provider,
   model = null,
@@ -24,28 +44,24 @@ export function ModelPicker({
   const fallback = HARNESS_MODELS[provider] ?? HARNESS_MODELS["claude-code"];
   const [options, setOptions] = useState<HarnessModelOption[]>(fallback);
   const [loading, setLoading] = useState(false);
-  const [live, setLive] = useState(false);
-  const [query, setQuery] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setOptions(HARNESS_MODELS[provider] ?? HARNESS_MODELS["claude-code"]);
-    setLive(false);
-    setQuery(null);
+    setOpen(false);
     void api
       .harnessModels(provider)
       .then((result) => {
         if (cancelled) return;
-        const next = result.options?.length ? result.options : fallback;
-        setOptions(next);
-        setLive(Boolean(result.live));
-        setQuery(result.query ?? null);
+        setOptions(result.options?.length ? result.options : fallback);
       })
       .catch(() => {
         if (cancelled) return;
         setOptions(HARNESS_MODELS[provider] ?? HARNESS_MODELS["claude-code"]);
-        setLive(false);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -55,41 +71,84 @@ export function ModelPicker({
     };
   }, [provider]);
 
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
   const selected = normalizeHarnessModelId(model);
-  const known = options.some((o) => o.id === selected);
-  const cli = HARNESS_MODEL_CLI[provider];
-  const hint = live
-    ? `Live catalog${query ? ` · ${query}` : ""}`
-    : loading
-      ? "Refreshing models…"
-      : cli.wired
-        ? `Fallback list · passed as ${cli.flag}`
-        : "Fallback list · saved for this harness";
+  const label = useMemo(() => {
+    const match = options.find((o) => o.id === selected);
+    if (match) return match.label;
+    if (selected === "default") return "Default";
+    return selected;
+  }, [options, selected]);
+
+  const menuOptions = useMemo(() => {
+    if (options.some((o) => o.id === selected) || selected === "default") {
+      return options;
+    }
+    return [{ id: selected, label: selected }, ...options];
+  }, [options, selected]);
+
+  function choose(id: string) {
+    setOpen(false);
+    if (id !== selected) onChange(id);
+  }
 
   return (
-    <div className="model-picker">
-      <label className="model-picker-label" htmlFor="composer-model">
-        Model
-      </label>
-      <select
-        id="composer-model"
-        className="model-picker-select"
-        aria-label="Model for this harness"
-        title={hint}
+    <div className="model-picker" ref={rootRef}>
+      <button
+        type="button"
+        className="model-picker-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-label={`Model: ${label}`}
         disabled={disabled || loading}
-        value={selected}
-        onChange={(e) => onChange(e.target.value)}
+        onClick={() => setOpen((value) => !value)}
       >
-        {!known && selected !== "default" ? (
-          <option value={selected}>{selected}</option>
-        ) : null}
-        {options.map((opt) => (
-          <option key={opt.id} value={opt.id}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
-      <p className="model-picker-hint">{hint}</p>
+        <span className="model-picker-name">{label}</span>
+        <ChevronDown open={open} />
+      </button>
+      {open ? (
+        <ul
+          id={listId}
+          className="model-picker-menu"
+          role="listbox"
+          aria-label="Models"
+        >
+          {menuOptions.map((opt) => {
+            const active = opt.id === selected;
+            return (
+              <li key={opt.id} role="presentation">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  className={`model-picker-option${active ? " active" : ""}`}
+                  onClick={() => choose(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
     </div>
   );
 }

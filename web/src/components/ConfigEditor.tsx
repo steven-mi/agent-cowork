@@ -17,7 +17,7 @@ import {
 
 interface Props {
   config: AgentConfiguration;
-  /** Settings embeds the full profile editor; chat keeps the compact sheet. */
+  /** Settings embeds the full profile editor (chat no longer hosts config). */
   variant?: "sheet" | "settings";
   onSaved: () => void;
   onDeleted: () => void;
