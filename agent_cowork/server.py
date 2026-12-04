@@ -122,7 +122,7 @@ def static_dir() -> Path:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Unified Agent Desktop", version=__version__)
+    app = FastAPI(title="Agent Cowork", version=__version__)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],

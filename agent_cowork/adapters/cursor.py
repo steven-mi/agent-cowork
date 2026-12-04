@@ -162,7 +162,7 @@ def _cursor_env(config: dict[str, Any] | None) -> dict[str, str] | None:
     if not cid:
         return None
     try:
-        from unified_agent_desktop.secrets import read_secret
+        from agent_cowork.secrets import read_secret
     except ImportError:
         return None
     key = (read_secret(f"{cid}-apiKey") or "").strip()

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from unified_agent_desktop import store
+from agent_cowork import store
 
 
 @pytest.fixture()

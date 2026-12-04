@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from . import store
-from .workspace import (
+from agent_cowork import store
+from agent_cowork.workspace import (
     get_active_workspace,
     normalize_workspace_path,
     set_active_workspace,

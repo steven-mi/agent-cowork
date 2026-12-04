@@ -1,6 +1,6 @@
 # Development
 
-Contributor guide for **Agent Cowork** (CLI: `uad` / `agent-cowork`, Python package: `agent-cowork`, import: `unified_agent_desktop`).
+Contributor guide for **Agent Cowork** (CLI: `uad` / `agent-cowork`, Python package: `agent-cowork`, import: `agent_cowork`).
 
 For install/run as a user, see the [README](../README.md).  
 For the always-on host + Tailscale layout, see [RECOMMENDED_SETUP.md](RECOMMENDED_SETUP.md).
@@ -54,12 +54,23 @@ uad serve
 - Chat transcripts: `~/.agent-cowork/sessions/*.json` (same override)
 - If the checkout is not discoverable automatically, set `UAD_REPO_ROOT` to the repo path
 
+## Repo layout
+
+| Path | Role |
+| --- | --- |
+| `agent_cowork/` | Python package (CLI, FastAPI, adapters, packaged static UI) |
+| `web/` | Vite + React frontend source |
+| `shared/` | Shared TypeScript contracts used by the UI |
+| `tests/` | Python tests (outside the installable package) |
+| `docs/` | Contributor / setup docs |
+| `scripts/` | Install helper + screenshot utilities |
+
 ## Frontend (Vite / React)
 
 | Path | Role |
 | --- | --- |
 | `web/` | Vite + React app |
-| `web/vite.config.ts` | Dev server (proxies `/api` → `:8787`); build output → `src/unified_agent_desktop/static` |
+| `web/vite.config.ts` | Dev server (proxies `/api` → `:8787`); build output → `agent_cowork/static` |
 | `shared/types.ts` | Shared types between UI and backend contracts |
 | `package.json` | `npm run dev` / `npm run build` / `npm run typecheck` |
 
@@ -89,11 +100,11 @@ uv publish                                                   # PyPI (needs token
 
 `hatch_build.py` is a Hatch custom build hook:
 
-- If `src/unified_agent_desktop/static/index.html` + JS assets exist → no-op
+- If `agent_cowork/static/index.html` + JS assets exist → no-op
 - Else, when Node/npm are available → runs `npm install && npm run build`
 - Else → fails the wheel build with a clear error
 
-Commit `src/unified_agent_desktop/static/**` so `uvx --refresh --from git+…` customers never need npm.
+Commit `agent_cowork/static/**` so `uvx --refresh --from git+…` customers never need npm.
 
 Do **not** commit `.pypirc` or tokens. Create an API token at  
 https://pypi.org/manage/account/token/ (or TestPyPI). Use username `__token__`.
@@ -103,7 +114,7 @@ https://pypi.org/manage/account/token/ (or TestPyPI). Use username `__token__`.
 | | |
 | --- | --- |
 | **PyPI** | `agent-cowork` |
-| **Import** | `unified_agent_desktop` |
+| **Import** | `agent_cowork` |
 | **Console scripts** | `uad`, `agent-cowork` |
 
 ## Architecture overview
@@ -121,12 +132,12 @@ Useful entry points:
 
 | Path | Role |
 | --- | --- |
-| `src/unified_agent_desktop/cli.py` | `uad` / `agent-cowork` entrypoint (`serve` / `dev`) |
-| `src/unified_agent_desktop/server.py` | FastAPI app + static UI |
-| `src/unified_agent_desktop/store.py` | Config / secrets persistence |
-| `src/unified_agent_desktop/sessions.py` | Chat history + search |
-| `src/unified_agent_desktop/adapters/` | Harness adapters (Antigravity first) |
-| `src/unified_agent_desktop/vendor_detect.py` | First-run vendor path detection |
+| `agent_cowork/cli.py` | `uad` / `agent-cowork` entrypoint (`serve` / `dev`) |
+| `agent_cowork/server.py` | FastAPI app + static UI |
+| `agent_cowork/store.py` | Config / secrets persistence |
+| `agent_cowork/sessions.py` | Chat history + search |
+| `agent_cowork/adapters/` | Harness adapters (Antigravity first) |
+| `agent_cowork/vendor_detect.py` | First-run vendor path detection |
 | `web/src/components/` | Chat shell, sidebar, search, budgets, settings |
 
 ### Current product surface (for contributors)
@@ -147,9 +158,8 @@ Useful entry points:
 Python session / search / CLI tests:
 
 ```bash
-uv sync
-uv run --with pytest pytest src/unified_agent_desktop/test_sessions.py \
-  src/unified_agent_desktop/test_cli.py
+uv sync --extra test
+uv run pytest
 ```
 
 Frontend typecheck:
@@ -168,7 +178,7 @@ Playwright is available as a devDependency for manual screenshot scripts under `
 3. Prefer focused PRs (docs-only vs UI vs adapters).
 4. Before opening a PR:
    - run the relevant tests / typecheck above
-   - if you change the UI, rebuild static assets (`uv run uad serve --build` or `npm run build`) and commit `src/unified_agent_desktop/static/**` when customers need the update
+   - if you change the UI, rebuild static assets (`uv run uad serve --build` or `npm run build`) and commit `agent_cowork/static/**` when customers need the update
 5. Open a ready-for-review PR against `main` with a short summary of user-visible vs contributor-only changes.
 
 Issues: https://github.com/steven-mi/agent-cowork/issues

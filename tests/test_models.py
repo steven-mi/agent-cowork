@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from unified_agent_desktop.adapters.antigravity import build_command
-from unified_agent_desktop.models import model_cli_args, normalize_model_id
-from unified_agent_desktop import store
+from agent_cowork.adapters.antigravity import build_command
+from agent_cowork.models import model_cli_args, normalize_model_id
+from agent_cowork import store
 
 
 @pytest.fixture()

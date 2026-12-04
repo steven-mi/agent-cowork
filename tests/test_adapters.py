@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from unified_agent_desktop.adapters import get_adapter_status, run_adapter
-from unified_agent_desktop.adapters import claude_code, codex, cursor, pi
-from unified_agent_desktop.adapters.base import PROVIDER_ADAPTERS, PROVIDER_RUNNERS
+from agent_cowork.adapters import get_adapter_status, run_adapter
+from agent_cowork.adapters import claude_code, codex, cursor, pi
+from agent_cowork.adapters.base import PROVIDER_ADAPTERS, PROVIDER_RUNNERS
 
 
 def test_all_supported_providers_have_adapters() -> None:
@@ -19,7 +19,7 @@ def test_all_supported_providers_have_adapters() -> None:
 
 def test_status_reports_missing_binaries(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "unified_agent_desktop.adapters.spawn.resolve_binary",
+        "agent_cowork.adapters.spawn.resolve_binary",
         lambda *a, **k: None,
     )
     # Patch per-module resolve used by status helpers.
@@ -28,7 +28,7 @@ def test_status_reports_missing_binaries(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(cursor, "resolve_binary_for", lambda config=None: None)
     monkeypatch.setattr(pi, "resolve_binary_for", lambda config=None: None)
     monkeypatch.setattr(
-        "unified_agent_desktop.adapters.antigravity.resolve_binary",
+        "agent_cowork.adapters.antigravity.resolve_binary",
         lambda config=None: None,
     )
 
@@ -229,7 +229,7 @@ def test_cursor_skips_unsupported_optional_flags(
 
 
 def test_antigravity_ignores_claude_clipath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from unified_agent_desktop.adapters import antigravity
+    from agent_cowork.adapters import antigravity
 
     agy = tmp_path / "agy"
     agy.write_text("#!/bin/sh\n", encoding="utf-8")
@@ -278,7 +278,7 @@ def test_pi_nofolder_disables_tools(tmp_path: Path) -> None:
 
 
 def test_resolve_run_cwd_never_inherits_none(tmp_path: Path) -> None:
-    from unified_agent_desktop.adapters.spawn import (
+    from agent_cowork.adapters.spawn import (
         conversation_only_cwd,
         resolve_run_cwd,
         workspace_cwd,

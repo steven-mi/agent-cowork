@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from unified_agent_desktop.adapters.spawn import (
+from agent_cowork.adapters.spawn import (
     conversation_only_cwd,
     is_conversation_only,
     resolve_run_cwd,
     workspace_cwd,
 )
-from unified_agent_desktop.adapters import antigravity
+from agent_cowork.adapters import antigravity
 
 
 def test_is_conversation_only() -> None:
