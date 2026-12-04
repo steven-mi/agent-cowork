@@ -9,6 +9,7 @@ import json
 from typing import Any
 
 from .cli_model import append_model_flag
+from .protocol import Harness
 from .spawn import (
     extract_text_payload,
     is_conversation_only,
@@ -146,3 +147,70 @@ def run_oneshot(
         "error": None if ok else (spawned.get("error") or stderr or "agy returned no text"),
         "provider": "antigravity",
     }
+
+
+class AntigravityHarness(Harness):
+    """Harness plugin entry for Google Antigravity."""
+
+    id = "antigravity"
+
+    def status(self, config: dict[str, Any] | None = None) -> dict[str, Any]:
+        return adapter_status(config)
+
+    def build_command(
+        self,
+        prompt: str,
+        *,
+        config: dict[str, Any] | None = None,
+        stream: bool = False,
+    ) -> list[str]:
+        cfg = dict(config or {})
+        if stream:
+            settings = dict(cfg.get("settings") or {})
+            settings["outputFormat"] = "stream-json"
+            cfg["settings"] = settings
+            return build_command(prompt, config=cfg, output_format="stream-json")
+        return build_command(prompt, config=cfg)
+
+    def run_oneshot(
+        self,
+        prompt: str,
+        *,
+        config: dict[str, Any] | None = None,
+        timeout: float | None = 600.0,
+    ) -> dict[str, Any]:
+        return run_oneshot(prompt, config=config, timeout=timeout)
+
+    def discover_models(
+        self, config: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        from agent_cowork.model_discovery import discover_antigravity
+
+        return discover_antigravity(config)
+
+    def display_mode_id(self, mode: str | None) -> str:
+        value = (mode or "").strip()
+        return value or "default"
+
+    def normalize_mode_for_storage(self, mode: str | None) -> str | None:
+        value = (mode or "").strip()
+        if not value or value == "default":
+            return None
+        return value
+
+    def sync_mode_settings(self, config: dict[str, Any]) -> dict[str, Any]:
+        next_cfg = dict(config)
+        settings = dict(next_cfg.get("settings") or {})
+        raw = next_cfg.get("mode")
+        if raw is None or str(raw).strip() == "":
+            raw = settings.get("mode")
+        stored = self.normalize_mode_for_storage(
+            None if raw is None else str(raw)
+        )
+        if stored is None:
+            next_cfg.pop("mode", None)
+        else:
+            next_cfg["mode"] = stored
+        settings["mode"] = stored or "default"
+        next_cfg["settings"] = settings
+        return next_cfg

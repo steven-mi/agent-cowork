@@ -138,9 +138,23 @@ Useful entry points:
 | `agent_cowork/server.py` | FastAPI app + static UI |
 | `agent_cowork/store.py` | Config / secrets persistence |
 | `agent_cowork/sessions.py` | Chat history + search |
-| `agent_cowork/adapters/` | Harness adapters (Antigravity first) |
+| `agent_cowork/adapters/` | Harness plugin boundary (`protocol.Harness`) + adapters |
+| `shared/harness-registry.json` | Shared harness metadata (ids, labels, modes, capabilities) |
 | `agent_cowork/vendor_detect.py` | First-run vendor path detection |
 | `web/src/components/` | Chat shell, sidebar, search, budgets, settings |
+
+### Adding a harness
+
+Harnesses are plugins behind `agent_cowork.adapters.protocol.Harness`. To add one:
+
+1. **Metadata** — add an entry to [`shared/harness-registry.json`](../shared/harness-registry.json) (`order`, optional `core`, and a `harnesses.<id>` block: label, CLI names, capabilities, setup instructions, default settings, model/mode CLI meta, modes). Copy the same file to `agent_cowork/adapters/harness-registry.json` (packaged for wheels; a contract test asserts they match).
+2. **Adapter module** — create `agent_cowork/adapters/<name>.py` with CLI helpers (`status`, `build_command`, `run_oneshot`, …) and a `Harness` subclass that delegates to them. Implement only what the existing harnesses use (discovery, models, modes, turn/stream, optional `stream_env` / `format_error`).
+3. **Register** — import and `register(YourHarness())` inside `_ensure_booted()` in `agent_cowork/adapters/registry.py`.
+4. **Fallback models** — add an offline catalog key in `agent_cowork/models.py` `HARNESS_MODELS` (and the matching list in `shared/types.ts` until that catalog is also registry-driven).
+5. **Vendor detect** (optional) — teach `vendor_detect.py` how to find config/CLI paths on first run.
+6. **Tests** — extend `tests/test_harness_protocol.py` / adapter tests; use a `FakeHarness` for isolation. Run `uv run pytest tests/test_harness_protocol.py tests/test_adapters.py`.
+
+Runtime entrypoints (`get_adapter_status`, `run_adapter`, `stream_adapter`, store labels, modes) all read the registry — no second hard-coded provider list.
 
 ### Current product surface (for contributors)
 
@@ -152,8 +166,7 @@ Useful entry points:
 - Message search over past chats
 - Secrets encrypted on disk by the CLI
 - Stub budget panel (official Admin/Analytics later)
-- Antigravity adapter: `agy -p` command builder + optional oneshot spawn
-- Other harnesses: chat UI present; live adapter replies not fully wired yet
+- Claude Code / Codex / Cursor / Antigravity adapters behind the shared `Harness` interface
 
 ## Testing
 

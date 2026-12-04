@@ -88,13 +88,58 @@ HARNESS_MODELS: dict[str, list[dict[str, str]]] = {
     ],
 }
 
-# Adapters that already append --model when spawning.
-HARNESS_MODEL_CLI: dict[str, dict[str, Any]] = {
-    "claude-code": {"flag": "--model", "wired": True},
-    "codex": {"flag": "--model", "wired": True},
-    "cursor": {"flag": "--model", "wired": True},
-    "antigravity": {"flag": "--model", "wired": True},
-}
+def _model_cli_map() -> dict[str, dict[str, Any]]:
+    from .adapters.registry import all_harnesses
+
+    return {h.id: h.model_cli.as_dict() for h in all_harnesses()}
+
+
+class _LazyModelCli(dict):
+    """Populate from the harness registry on first access (avoids import cycles)."""
+
+    _ready = False
+
+    def _ensure(self) -> None:
+        if self._ready:
+            return
+        self.update(_model_cli_map())
+        self._ready = True
+
+    def __getitem__(self, key: str) -> dict[str, Any]:  # type: ignore[override]
+        self._ensure()
+        return super().__getitem__(key)
+
+    def __contains__(self, key: object) -> bool:
+        self._ensure()
+        return super().__contains__(key)
+
+    def get(self, key: str, default: Any = None) -> Any:  # type: ignore[override]
+        self._ensure()
+        return super().get(key, default)
+
+    def keys(self):  # type: ignore[override]
+        self._ensure()
+        return super().keys()
+
+    def items(self):  # type: ignore[override]
+        self._ensure()
+        return super().items()
+
+    def values(self):  # type: ignore[override]
+        self._ensure()
+        return super().values()
+
+    def __iter__(self):
+        self._ensure()
+        return super().__iter__()
+
+    def __len__(self) -> int:
+        self._ensure()
+        return super().__len__()
+
+
+# Adapters that already append --model when spawning (from harness registry).
+HARNESS_MODEL_CLI: dict[str, dict[str, Any]] = _LazyModelCli()
 
 
 def normalize_model_id(model: str | None) -> str | None:

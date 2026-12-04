@@ -1,17 +1,11 @@
+"""Facade over the harness registry — status, oneshot, and streaming turns."""
+
 from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any, Callable
 
-from . import antigravity, claude_code, codex, cursor
-from .antigravity import adapter_status as antigravity_adapter_status
-from .antigravity import run_oneshot as antigravity_run
-from .claude_code import adapter_status as claude_code_adapter_status
-from .claude_code import run_oneshot as claude_code_run
-from .codex import adapter_status as codex_adapter_status
-from .codex import run_oneshot as codex_run
-from .cursor import adapter_status as cursor_adapter_status
-from .cursor import run_oneshot as cursor_run
+from .registry import all_harnesses, get_harness
 from .spawn import (
     extract_text_payload,
     resolve_run_cwd,
@@ -23,29 +17,32 @@ from .stream import extract_final_text_from_stream, parse_stream_line
 AdapterStatus = dict[str, Any]
 AdapterRunner = Callable[..., dict[str, Any]]
 
-PROVIDER_ADAPTERS: dict[str, Callable[[dict[str, Any] | None], AdapterStatus]] = {
-    "claude-code": claude_code_adapter_status,
-    "codex": codex_adapter_status,
-    "cursor": cursor_adapter_status,
-    "antigravity": antigravity_adapter_status,
-}
 
-PROVIDER_RUNNERS: dict[str, AdapterRunner] = {
-    "claude-code": claude_code_run,
-    "codex": codex_run,
-    "cursor": cursor_run,
-    "antigravity": antigravity_run,
-}
+def _status_map() -> dict[str, Callable[[dict[str, Any] | None], AdapterStatus]]:
+    return {h.id: h.status for h in all_harnesses()}
 
-# Harnesses that speak NDJSON / JSONL on stdout for live chat updates.
-_STREAM_JSON_PROVIDERS = frozenset({"claude-code", "cursor", "antigravity", "codex"})
+
+def _runner_map() -> dict[str, AdapterRunner]:
+    return {h.id: h.run_oneshot for h in all_harnesses()}
+
+
+# Compat aliases — prefer ``get_harness`` / registry helpers for new code.
+PROVIDER_ADAPTERS: dict[str, Callable[[dict[str, Any] | None], AdapterStatus]] = {}
+PROVIDER_RUNNERS: dict[str, AdapterRunner] = {}
+
+
+def _refresh_compat_maps() -> None:
+    PROVIDER_ADAPTERS.clear()
+    PROVIDER_ADAPTERS.update(_status_map())
+    PROVIDER_RUNNERS.clear()
+    PROVIDER_RUNNERS.update(_runner_map())
 
 
 def get_adapter_status(
     provider: str, config: dict[str, Any] | None = None
 ) -> AdapterStatus:
-    handler = PROVIDER_ADAPTERS.get(provider)
-    if handler is None:
+    harness = get_harness(provider)
+    if harness is None:
         return {
             "provider": provider,
             "available": False,
@@ -53,25 +50,17 @@ def get_adapter_status(
             "commandExample": [],
             "message": f"No local CLI adapter wired for {provider} yet.",
         }
-    return handler(config)
+    return harness.status(config)
 
 
 def format_harness_error(provider: str, error: str | None) -> str:
     """Rewrite raw CLI errors into actionable chat/Settings guidance."""
     text = (error or "").strip() or "Harness returned no assistant text"
-    lower = text.lower()
-    if provider == "cursor" and (
-        "authentication required" in lower
-        or "cursor_api_key" in lower
-        or "agent login" in lower
-    ):
-        return (
-            "Cursor authentication required. With a user-installed agent CLI on "
-            "PATH, run `agent login` (or `cursor-agent login`), or set "
-            "CURSOR_API_KEY in the environment that starts Agent Cowork. "
-            "Agent Cowork does not install the CLI — open Settings → Cursor if "
-            "you still need the install steps."
-        )
+    harness = get_harness(provider)
+    if harness is not None:
+        rewritten = harness.format_error(text)
+        if rewritten:
+            return rewritten
     return text
 
 
@@ -110,8 +99,8 @@ def run_adapter(
     timeout: float | None = 600.0,
 ) -> dict[str, Any]:
     """Run a one-shot headless turn for ``provider`` and normalize the reply text."""
-    runner = PROVIDER_RUNNERS.get(provider)
-    if runner is None:
+    harness = get_harness(provider)
+    if harness is None:
         return {
             "ok": False,
             "provider": provider,
@@ -119,32 +108,19 @@ def run_adapter(
             "text": "",
             "command": [],
         }
-    result = runner(prompt, config=config, timeout=timeout)
+    result = harness.run_oneshot(prompt, config=config, timeout=timeout)
     return _normalize_adapter_result(provider, result)
 
 
 def _build_stream_command(
     provider: str, prompt: str, config: dict[str, Any] | None
 ) -> list[str] | None:
-    cfg = dict(config or {})
-    settings = dict(cfg.get("settings") or {})
-    if provider == "claude-code":
-        settings["outputFormat"] = "stream-json"
-        cfg["settings"] = settings
-        return claude_code.build_command(prompt, config=cfg, output_format="stream-json")
-    if provider == "cursor":
-        settings["outputFormat"] = "stream-json"
-        cfg["settings"] = settings
-        return cursor.build_command(prompt, config=cfg, output_format="stream-json")
-    if provider == "antigravity":
-        settings["outputFormat"] = "stream-json"
-        cfg["settings"] = settings
-        return antigravity.build_command(
-            prompt, config=cfg, output_format="stream-json"
-        )
-    if provider == "codex":
-        return codex.build_command(prompt, config=cfg, json_stream=True)
-    return None
+    harness = get_harness(provider)
+    if harness is None:
+        return None
+    if not harness.supports_stream_json:
+        return None
+    return harness.build_command(prompt, config=config, stream=True)
 
 
 def stream_adapter(
@@ -168,6 +144,7 @@ def stream_adapter(
         }
         return
 
+    harness = get_harness(provider)
     cmd = _build_stream_command(provider, prompt, config)
     if not cmd:
         result = run_adapter(provider, prompt, config=config, timeout=timeout)
@@ -191,8 +168,8 @@ def stream_adapter(
     thinking_acc = ""
     stdout_buf: list[str] = []
     usage_acc: dict[str, Any] = {}
-    use_stream_json = provider in _STREAM_JSON_PROVIDERS
-    stream_env = cursor._cursor_env(config) if provider == "cursor" else None
+    use_stream_json = bool(harness and harness.supports_stream_json)
+    stream_env = harness.stream_env(config) if harness else None
 
     def _merge_usage(parsed: dict[str, Any]) -> None:
         if parsed.get("type") != "usage":
@@ -316,3 +293,7 @@ def stream_adapter(
             "provider": provider,
         }
     yield {"type": "done", **normalized, "adapter": status}
+
+
+# Populate compat maps on import so existing ``PROVIDER_ADAPTERS`` tests keep working.
+_refresh_compat_maps()

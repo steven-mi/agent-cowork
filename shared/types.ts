@@ -1,3 +1,9 @@
+import harnessRegistryJson from "./harness-registry.json";
+
+/**
+ * Provider ids — must match ``shared/harness-registry.json`` ``order``.
+ * Keep the union explicit so JSON imports stay strongly typed in the UI.
+ */
 export type ProviderKind =
   | "claude-code"
   | "codex"
@@ -232,45 +238,45 @@ export interface HarnessModeCliMeta {
   reason?: string | null;
 }
 
-/**
- * Official CLI mode options only. Keep in sync with ``agent_cowork.modes``.
- * Codex has no headless agent-mode flag — empty list + unwired meta.
- */
-export const HARNESS_MODES: Record<ProviderKind, HarnessModeOption[]> = {
-  "claude-code": [
-    { id: "adapter", label: "Adapter default" },
-    { id: "default", label: "Manual" },
-    { id: "acceptEdits", label: "Accept edits" },
-    { id: "plan", label: "Plan" },
-    { id: "auto", label: "Auto" },
-    { id: "dontAsk", label: "Don't ask" },
-    { id: "bypassPermissions", label: "Bypass permissions" },
-  ],
-  codex: [],
-  cursor: [
-    { id: "agent", label: "Agent" },
-    { id: "plan", label: "Plan" },
-    { id: "ask", label: "Ask" },
-  ],
-  antigravity: [
-    { id: "default", label: "Default" },
-    { id: "accept-edits", label: "Accept edits" },
-    { id: "auto", label: "Auto" },
-    { id: "plan", label: "Plan" },
-  ],
+type RegistryHarness = {
+  label: string;
+  cliNames: string[];
+  supportsStreamJson: boolean;
+  defaultSettings: Record<string, unknown>;
+  capabilities: ProviderCapabilities;
+  setupInstructions: string[];
+  modelCli: { flag: string | null; wired: boolean };
+  modeCli: HarnessModeCliMeta;
+  modes: HarnessModeOption[];
 };
 
-export const HARNESS_MODE_CLI: Record<ProviderKind, HarnessModeCliMeta> = {
-  "claude-code": { flag: "--permission-mode", wired: true },
-  codex: {
-    flag: null,
-    wired: false,
-    reason:
-      "Codex has no agent/plan mode flag for `codex exec`. Interactive `/plan` is TUI-only; headless runs use sandbox / approval flags instead.",
-  },
-  cursor: { flag: "--mode", wired: true },
-  antigravity: { flag: "--mode", wired: true },
+type RegistryFile = {
+  order: ProviderKind[];
+  core: ProviderKind[];
+  harnesses: Record<ProviderKind, RegistryHarness>;
 };
+
+const harnessRegistry = harnessRegistryJson as RegistryFile;
+
+/** Full provider order (settings / detection / budgets). */
+export const PROVIDER_ORDER: ProviderKind[] = [...harnessRegistry.order];
+
+function mapHarnessMeta<T>(
+  pick: (meta: RegistryHarness, id: ProviderKind) => T,
+): Record<ProviderKind, T> {
+  const out = {} as Record<ProviderKind, T>;
+  for (const id of PROVIDER_ORDER) {
+    out[id] = pick(harnessRegistry.harnesses[id], id);
+  }
+  return out;
+}
+
+/** Official CLI mode options — from ``shared/harness-registry.json``. */
+export const HARNESS_MODES: Record<ProviderKind, HarnessModeOption[]> =
+  mapHarnessMeta((meta) => meta.modes);
+
+export const HARNESS_MODE_CLI: Record<ProviderKind, HarnessModeCliMeta> =
+  mapHarnessMeta((meta) => meta.modeCli);
 
 export function normalizeHarnessModeId(
   provider: ProviderKind,
@@ -483,30 +489,8 @@ export interface HarnessOverviewRow {
 }
 
 /** Short install / login steps per harness for Settings. */
-export const HARNESS_SETUP_INSTRUCTIONS: Record<ProviderKind, string[]> = {
-  "claude-code": [
-    "Install the Claude Code CLI (`claude`) from Anthropic.",
-    "Run `claude` once in a terminal and complete login.",
-    "Return here to finish the Agent Cowork profile (binary path, workspace, auth).",
-  ],
-  codex: [
-    "Install the OpenAI Codex CLI (`codex`).",
-    "Authenticate with your OpenAI / ChatGPT account in the CLI.",
-    "Return here to finish the Agent Cowork profile.",
-  ],
-  cursor: [
-    "Install the Cursor agent CLI yourself (Agent Cowork does not install it): `curl https://cursor.com/install -fsS | bash`.",
-    "Ensure `agent` or `cursor-agent` is on your PATH (often add `~/.local/bin`), then verify with `agent --version`.",
-    "The Cursor desktop app’s bundled agent-cli is not enough — a standalone user install is required.",
-    "Authenticate: run `agent login` (or `cursor-agent login`), or set `CURSOR_API_KEY` before starting Agent Cowork.",
-    "Return here once the CLI is on PATH (or set settings.agentPath to that binary) to finish the profile.",
-  ],
-  antigravity: [
-    "Install the Google Antigravity CLI (`agy`).",
-    "Sign in via the CLI if prompted (see antigravity.google docs).",
-    "Return here to finish the Agent Cowork profile.",
-  ],
-};
+export const HARNESS_SETUP_INSTRUCTIONS: Record<ProviderKind, string[]> =
+  mapHarnessMeta((meta) => meta.setupInstructions);
 
 export interface HarnessOverview {
   firstRunCompleted: boolean;
@@ -577,25 +561,9 @@ export interface ChatSearchResult {
   hits: ChatSearchHit[];
 }
 
-export const PROVIDER_LABELS: Record<ProviderKind, string> = {
-  "claude-code": "Claude Code",
-  codex: "OpenAI Codex",
-  cursor: "Cursor",
-  antigravity: "Antigravity",
-};
-
-/** Core harnesses for first-run / picker defaults. */
-const CORE_HARNESSES: ProviderKind[] = [
-  "claude-code",
-  "codex",
-  "cursor",
-];
-
-/** Full provider order (settings / detection / budgets). */
-export const PROVIDER_ORDER: ProviderKind[] = [
-  ...CORE_HARNESSES,
-  "antigravity",
-];
+export const PROVIDER_LABELS: Record<ProviderKind, string> = mapHarnessMeta(
+  (meta) => meta.label,
+);
 
 /** Active (enabled) harness profiles — appear in the chat selector. */
 export function enabledProvidersFromConfigs(
@@ -611,37 +579,4 @@ export function enabledProvidersFromConfigs(
 }
 
 export const PROVIDER_CAPABILITIES: Record<ProviderKind, ProviderCapabilities> =
-  {
-    "claude-code": {
-      interactiveChat: true,
-      configReadWrite: true,
-      usageReadOfficial: true,
-      usageReadSession: true,
-      launchExternal: true,
-      requiresLocalCli: true,
-    },
-    codex: {
-      interactiveChat: true,
-      configReadWrite: true,
-      usageReadOfficial: true,
-      usageReadSession: true,
-      launchExternal: true,
-      requiresLocalCli: true,
-    },
-    cursor: {
-      interactiveChat: true,
-      configReadWrite: true,
-      usageReadOfficial: true,
-      usageReadSession: true,
-      launchExternal: true,
-      requiresLocalCli: true,
-    },
-    antigravity: {
-      interactiveChat: true,
-      configReadWrite: true,
-      usageReadOfficial: false,
-      usageReadSession: true,
-      launchExternal: true,
-      requiresLocalCli: true,
-    },
-  };
+  mapHarnessMeta((meta) => meta.capabilities);

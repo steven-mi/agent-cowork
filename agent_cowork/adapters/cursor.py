@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .cli_model import append_model_flag
+from .protocol import Harness
 from .spawn import (
     extract_text_payload,
     is_conversation_only,
@@ -443,3 +444,94 @@ def run_oneshot(
         "text": text,
         "provider": "cursor",
     }
+
+
+class CursorHarness(Harness):
+    """Harness plugin entry for Cursor Agent CLI."""
+
+    id = "cursor"
+
+    def status(self, config: dict[str, Any] | None = None) -> dict[str, Any]:
+        return adapter_status(config)
+
+    def build_command(
+        self,
+        prompt: str,
+        *,
+        config: dict[str, Any] | None = None,
+        stream: bool = False,
+    ) -> list[str]:
+        cfg = dict(config or {})
+        if stream:
+            settings = dict(cfg.get("settings") or {})
+            settings["outputFormat"] = "stream-json"
+            cfg["settings"] = settings
+            return build_command(prompt, config=cfg, output_format="stream-json")
+        return build_command(prompt, config=cfg)
+
+    def run_oneshot(
+        self,
+        prompt: str,
+        *,
+        config: dict[str, Any] | None = None,
+        timeout: float | None = 600.0,
+    ) -> dict[str, Any]:
+        return run_oneshot(prompt, config=config, timeout=timeout)
+
+    def discover_models(
+        self, config: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        from agent_cowork.model_discovery import discover_cursor
+
+        return discover_cursor(config)
+
+    def stream_env(
+        self, config: dict[str, Any] | None = None
+    ) -> dict[str, str] | None:
+        return _cursor_env(config)
+
+    def format_error(self, error: str | None) -> str | None:
+        text = (error or "").strip()
+        lower = text.lower()
+        if (
+            "authentication required" in lower
+            or "cursor_api_key" in lower
+            or "agent login" in lower
+        ):
+            return (
+                "Cursor authentication required. With a user-installed agent CLI on "
+                "PATH, run `agent login` (or `cursor-agent login`), or set "
+                "CURSOR_API_KEY in the environment that starts Agent Cowork. "
+                "Agent Cowork does not install the CLI — open Settings → Cursor if "
+                "you still need the install steps."
+            )
+        return None
+
+    def display_mode_id(self, mode: str | None) -> str:
+        value = (mode or "").strip()
+        if not value or value in {"default", "agent"}:
+            return "agent"
+        return value
+
+    def normalize_mode_for_storage(self, mode: str | None) -> str | None:
+        value = (mode or "").strip()
+        if not value or value in {"default", "agent"}:
+            return None
+        return value
+
+    def sync_mode_settings(self, config: dict[str, Any]) -> dict[str, Any]:
+        next_cfg = dict(config)
+        settings = dict(next_cfg.get("settings") or {})
+        raw = next_cfg.get("mode")
+        if raw is None or str(raw).strip() == "":
+            raw = settings.get("mode")
+        stored = self.normalize_mode_for_storage(
+            None if raw is None else str(raw)
+        )
+        if stored is None:
+            next_cfg.pop("mode", None)
+        else:
+            next_cfg["mode"] = stored
+        settings["mode"] = stored or "agent"
+        next_cfg["settings"] = settings
+        return next_cfg

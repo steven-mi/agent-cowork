@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .cli_model import append_model_flag
+from .protocol import Harness
 from .spawn import (
     extract_text_payload,
     is_conversation_only,
@@ -111,3 +112,53 @@ def run_oneshot(
         "error": None if ok else (result.get("error") or "codex returned no text"),
         "provider": "codex",
     }
+
+
+class CodexHarness(Harness):
+    """Harness plugin entry for OpenAI Codex."""
+
+    id = "codex"
+
+    def status(self, config: dict[str, Any] | None = None) -> dict[str, Any]:
+        return adapter_status(config)
+
+    def build_command(
+        self,
+        prompt: str,
+        *,
+        config: dict[str, Any] | None = None,
+        stream: bool = False,
+    ) -> list[str]:
+        return build_command(prompt, config=config, json_stream=stream)
+
+    def run_oneshot(
+        self,
+        prompt: str,
+        *,
+        config: dict[str, Any] | None = None,
+        timeout: float | None = 600.0,
+    ) -> dict[str, Any]:
+        return run_oneshot(prompt, config=config, timeout=timeout)
+
+    def discover_models(
+        self, config: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        from agent_cowork.model_discovery import discover_codex
+
+        return discover_codex(config)
+
+    def display_mode_id(self, mode: str | None) -> str:
+        _ = mode
+        return "n/a"
+
+    def normalize_mode_for_storage(self, mode: str | None) -> str | None:
+        _ = mode
+        return None
+
+    def sync_mode_settings(self, config: dict[str, Any]) -> dict[str, Any]:
+        next_cfg = dict(config)
+        settings = dict(next_cfg.get("settings") or {})
+        settings.pop("mode", None)
+        next_cfg.pop("mode", None)
+        next_cfg["settings"] = settings
+        return next_cfg

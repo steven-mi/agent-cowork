@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .cli_model import append_model_flag
+from .protocol import Harness
 from .spawn import (
     extract_text_payload,
     is_conversation_only,
@@ -114,3 +115,71 @@ def run_oneshot(
         "text": text,
         "provider": "claude-code",
     }
+
+
+class ClaudeCodeHarness(Harness):
+    """Harness plugin entry for Claude Code."""
+
+    id = "claude-code"
+
+    def status(self, config: dict[str, Any] | None = None) -> dict[str, Any]:
+        return adapter_status(config)
+
+    def build_command(
+        self,
+        prompt: str,
+        *,
+        config: dict[str, Any] | None = None,
+        stream: bool = False,
+    ) -> list[str]:
+        cfg = dict(config or {})
+        if stream:
+            settings = dict(cfg.get("settings") or {})
+            settings["outputFormat"] = "stream-json"
+            cfg["settings"] = settings
+            return build_command(prompt, config=cfg, output_format="stream-json")
+        return build_command(prompt, config=cfg)
+
+    def run_oneshot(
+        self,
+        prompt: str,
+        *,
+        config: dict[str, Any] | None = None,
+        timeout: float | None = 600.0,
+    ) -> dict[str, Any]:
+        return run_oneshot(prompt, config=config, timeout=timeout)
+
+    def discover_models(
+        self, config: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        from agent_cowork.model_discovery import discover_claude_code
+
+        return discover_claude_code(config)
+
+    def display_mode_id(self, mode: str | None) -> str:
+        value = (mode or "").strip()
+        return value or "adapter"
+
+    def normalize_mode_for_storage(self, mode: str | None) -> str | None:
+        value = (mode or "").strip()
+        if not value or value == "adapter":
+            return None
+        return value
+
+    def sync_mode_settings(self, config: dict[str, Any]) -> dict[str, Any]:
+        next_cfg = dict(config)
+        settings = dict(next_cfg.get("settings") or {})
+        raw = next_cfg.get("mode")
+        if raw is None or str(raw).strip() == "":
+            raw = settings.get("permissionMode")
+        stored = self.normalize_mode_for_storage(
+            None if raw is None else str(raw)
+        )
+        if stored is None:
+            next_cfg.pop("mode", None)
+            settings.pop("permissionMode", None)
+        else:
+            next_cfg["mode"] = stored
+            settings["permissionMode"] = stored
+        next_cfg["settings"] = settings
+        return next_cfg
