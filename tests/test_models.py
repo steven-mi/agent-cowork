@@ -43,6 +43,33 @@ def test_antigravity_build_command_includes_model() -> None:
     assert cmd[:4] == ["agy", "-p", "hello", "--output-format"]
     assert "--model" in cmd
     assert cmd[cmd.index("--model") + 1] == "gemini-4-hydrogen-medium"
+    assert "--conversation" not in cmd
+
+
+def test_antigravity_build_command_resumes_conversation() -> None:
+    cmd = build_command(
+        "follow up",
+        config={
+            "conversationId": "055a398f-db14-4c5f-abbb-1bf03f8120a7",
+            "settings": {"cliPath": "agy"},
+        },
+    )
+    assert "--conversation" in cmd
+    assert (
+        cmd[cmd.index("--conversation") + 1]
+        == "055a398f-db14-4c5f-abbb-1bf03f8120a7"
+    )
+    assert "--continue" not in cmd
+
+
+def test_antigravity_live_command_uses_stdin_stream() -> None:
+    from agent_cowork.adapters.antigravity import build_live_command
+
+    cmd = build_live_command(config={"settings": {"cliPath": "agy"}})
+    assert cmd[0] == "agy"
+    assert "--input-format" in cmd and "stream-json" in cmd
+    assert "--output-format" in cmd
+    assert "-p" not in cmd
 
 
 def test_antigravity_build_command_omits_default_model() -> None:

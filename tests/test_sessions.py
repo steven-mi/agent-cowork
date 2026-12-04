@@ -297,3 +297,39 @@ def test_build_turn_prompt_excludes_model_switch_notes(data_dir: Path) -> None:
     assert prompt == "hello"
     assert "opus" not in prompt
     assert "Switched model" not in prompt
+
+
+def test_build_turn_prompt_skips_history_when_resuming(data_dir: Path) -> None:
+    cfg = _make_config("antigravity")
+    sessions.append_message(
+        cfg["id"], role="user", content="first", provider="antigravity"
+    )
+    sessions.append_message(
+        cfg["id"], role="assistant", content="ok", provider="antigravity"
+    )
+    sessions.append_message(
+        cfg["id"], role="user", content="second", provider="antigravity"
+    )
+    assert sessions.build_turn_prompt(cfg["id"], inject_history=False) == "second"
+    assert "Prior messages" not in sessions.build_turn_prompt(
+        cfg["id"], inject_history=False
+    )
+
+
+def test_harness_conversation_id_persists_and_clears_on_switch(
+    data_dir: Path,
+) -> None:
+    cfg = _make_config("antigravity")
+    sessions.append_message(
+        cfg["id"], role="user", content="hi", provider="antigravity"
+    )
+    sessions.set_harness_conversation_id(cfg["id"], "antigravity", "conv-1")
+    assert sessions.harness_conversation_id(cfg["id"], "antigravity") == "conv-1"
+
+    sessions.switch_harness(
+        cfg["id"], to_provider="claude-code", from_provider="antigravity"
+    )
+    assert sessions.harness_conversation_id(cfg["id"], "antigravity") is None
+    session = sessions.load_session(cfg["id"])
+    assert session is not None
+    assert session.get("harnessConversations") == {}

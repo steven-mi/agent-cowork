@@ -77,6 +77,10 @@ def empty_session(
         "updatedAt": t,
         "messages": [],
         "harnessSwitches": [],
+        # Per-provider CLI conversation / session ids for native resume
+        # (e.g. Antigravity ``--conversation``). Cleared on harness switch so
+        # the next provider turn uses history injection instead of a stale id.
+        "harnessConversations": {},
     }
 
 
@@ -87,7 +91,55 @@ def _normalize(session: dict[str, Any], configuration_id: str) -> dict[str, Any]
     out["configurationId"] = configuration_id
     out["messages"] = list(out.get("messages") or [])
     out["harnessSwitches"] = list(out.get("harnessSwitches") or [])
+    conversations = out.get("harnessConversations")
+    if not isinstance(conversations, dict):
+        conversations = {}
+    cleaned: dict[str, str] = {}
+    for key, value in conversations.items():
+        provider = str(key or "").strip()
+        conv_id = str(value or "").strip()
+        if provider and conv_id:
+            cleaned[provider] = conv_id
+    out["harnessConversations"] = cleaned
     return out
+
+
+def harness_conversation_id(
+    configuration_id: str, provider: str
+) -> str | None:
+    """Return the stored CLI conversation id for ``provider``, if any."""
+    session = load_session(configuration_id)
+    if session is None:
+        return None
+    conversations = session.get("harnessConversations") or {}
+    if not isinstance(conversations, dict):
+        return None
+    value = str(conversations.get(provider) or "").strip()
+    return value or None
+
+
+def set_harness_conversation_id(
+    configuration_id: str,
+    provider: str,
+    conversation_id: str | None,
+) -> dict[str, Any]:
+    """Persist or clear the CLI conversation id for ``provider`` on this chat."""
+    session = ensure_session(configuration_id)
+    conversations = dict(session.get("harnessConversations") or {})
+    value = str(conversation_id or "").strip()
+    if value:
+        conversations[provider] = value
+    else:
+        conversations.pop(provider, None)
+    session["harnessConversations"] = conversations
+    return save_session(session)
+
+
+def clear_harness_conversations(configuration_id: str) -> dict[str, Any]:
+    """Drop all native CLI conversation ids (used on harness switch)."""
+    session = ensure_session(configuration_id)
+    session["harnessConversations"] = {}
+    return save_session(session)
 
 
 def load_session(configuration_id: str) -> dict[str, Any] | None:
@@ -198,12 +250,36 @@ def _title_from_content(content: str) -> str:
     return line[:56] + ("…" if len(line) > 56 else "")
 
 
-def build_turn_prompt(configuration_id: str) -> str:
+def latest_user_content(configuration_id: str) -> str:
+    """Latest real user chat message text, or empty string."""
+    session = load_session(configuration_id) or ensure_session(configuration_id)
+    for message in reversed(session.get("messages") or []):
+        if not isinstance(message, dict):
+            continue
+        if (message.get("kind") or "chat") != "chat":
+            continue
+        if message.get("role") != "user":
+            continue
+        content = str(message.get("content") or "").strip()
+        if content:
+            return content
+    return ""
+
+
+def build_turn_prompt(
+    configuration_id: str,
+    *,
+    inject_history: bool = True,
+) -> str:
     """Prompt for the next adapter turn, including prior chat when present.
 
     Single-message threads send the latest user text alone. Multi-turn threads
     include the transcript so harness switches and later replies keep context
-    (CLIs are oneshot per turn today).
+    when the CLI is oneshot (no native resume).
+
+    When ``inject_history`` is False (native CLI resume via conversation id),
+    only the latest user message is returned — the harness already has prior
+    turns in its own session.
     """
     session = load_session(configuration_id) or ensure_session(configuration_id)
     chatty: list[dict[str, Any]] = []
@@ -233,6 +309,9 @@ def build_turn_prompt(configuration_id: str) -> str:
     )
     if latest_user is None:
         return chatty[-1]["content"]
+
+    if not inject_history:
+        return latest_user["content"]
 
     prior = [m for m in chatty if m is not latest_user]
     # Drop trailing system notes after the latest user (shouldn't happen).
@@ -336,6 +415,10 @@ def switch_harness(
         }
     )
     session["provider"] = to_provider
+    # Drop native CLI conversation ids so the next harness turn cold-starts
+    # with history injection (cross-harness context) instead of resuming a
+    # vendor session that never saw the other harness's replies.
+    session["harnessConversations"] = {}
 
     if not session_has_user_message(session):
         # Drop any leftover switch notes so the draft stays visually empty.

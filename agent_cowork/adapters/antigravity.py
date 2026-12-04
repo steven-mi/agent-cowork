@@ -10,6 +10,7 @@ from typing import Any
 
 from .cli_model import append_model_flag
 from .protocol import Harness
+from .session_ids import conversation_id_from_config
 from .spawn import (
     extract_text_payload,
     is_conversation_only,
@@ -35,7 +36,13 @@ def build_command(
     config: dict[str, Any] | None = None,
     output_format: str | None = None,
 ) -> list[str]:
-    """Build `agy -p … --output-format stream-json` (+ optional flags from config)."""
+    """Build `agy -p … --output-format stream-json` (+ optional flags from config).
+
+    When ``config.conversationId`` (or ``settings.conversationId``) is set, append
+    ``--conversation <id>`` so later turns resume the same Antigravity session
+    instead of cold-starting. Callers should then pass only the latest user
+    message as ``prompt`` (not a history-injected transcript).
+    """
     cfg = config or {}
     settings = cfg.get("settings") or {}
     binary = resolve_binary(cfg) or str(settings.get("cliPath") or DEFAULT_BINARY)
@@ -59,7 +66,45 @@ def build_command(
     if settings.get("dangerouslySkipPermissions") and not conversation_only:
         cmd.append("--dangerously-skip-permissions")
 
+    # Fallback oneshot resume when a live stdin process is unavailable.
+    conversation_id = conversation_id_from_config(cfg)
+    if conversation_id:
+        cmd.extend(["--conversation", conversation_id])
+
     return cmd
+
+
+def build_live_command(*, config: dict[str, Any] | None = None) -> list[str]:
+    """Long-lived ``agy --input-format stream-json --output-format stream-json``."""
+    cfg = config or {}
+    settings = cfg.get("settings") or {}
+    binary = resolve_binary(cfg) or str(settings.get("cliPath") or DEFAULT_BINARY)
+    cmd: list[str] = [
+        binary,
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+    ]
+    cmd = append_model_flag(cmd, cfg)
+    from agent_cowork.modes import resolve_mode
+
+    mode = resolve_mode({**cfg, "provider": "antigravity"})
+    if mode:
+        cmd.extend(["--mode", mode])
+    conversation_only = is_conversation_only(cfg)
+    if conversation_only or settings.get("sandbox"):
+        cmd.append("--sandbox")
+    if settings.get("dangerouslySkipPermissions") and not conversation_only:
+        cmd.append("--dangerously-skip-permissions")
+    return cmd
+
+
+def format_live_user_message(prompt: str) -> str:
+    return json.dumps(
+        {"event": "user", "message": {"content": prompt}},
+        ensure_ascii=False,
+    )
 
 
 def adapter_status(config: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -136,7 +181,10 @@ def run_oneshot(
                         text = value.strip()
                         break
     ok = spawned.get("returncode") == 0 and bool(text)
-    return {
+    conversation_id = None
+    if isinstance(payload, dict):
+        conversation_id = str(payload.get("conversation_id") or "").strip() or None
+    out: dict[str, Any] = {
         "ok": ok,
         "returncode": spawned.get("returncode"),
         "command": cmd,
@@ -147,12 +195,17 @@ def run_oneshot(
         "error": None if ok else (spawned.get("error") or stderr or "agy returned no text"),
         "provider": "antigravity",
     }
+    if conversation_id:
+        out["conversationId"] = conversation_id
+    return out
 
 
 class AntigravityHarness(Harness):
     """Harness plugin entry for Google Antigravity."""
 
     id = "antigravity"
+    supports_live_stdin = True
+    supports_oneshot_resume = True
 
     def status(self, config: dict[str, Any] | None = None) -> dict[str, Any]:
         return adapter_status(config)
@@ -171,6 +224,20 @@ class AntigravityHarness(Harness):
             cfg["settings"] = settings
             return build_command(prompt, config=cfg, output_format="stream-json")
         return build_command(prompt, config=cfg)
+
+    def build_live_command(
+        self, *, config: dict[str, Any] | None = None
+    ) -> list[str]:
+        return build_live_command(config=config)
+
+    def format_live_user_message(
+        self, prompt: str, *, config: dict[str, Any] | None = None
+    ) -> str:
+        _ = config
+        return format_live_user_message(prompt)
+
+    def is_live_turn_complete(self, payload: dict[str, Any]) -> bool:
+        return str(payload.get("event") or "").lower() == "result"
 
     def run_oneshot(
         self,

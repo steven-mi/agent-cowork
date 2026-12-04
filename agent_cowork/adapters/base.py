@@ -129,8 +129,15 @@ def stream_adapter(
     *,
     config: dict[str, Any] | None = None,
     timeout: float | None = 600.0,
+    configuration_id: str | None = None,
+    prefer_live: bool = True,
 ) -> Iterator[dict[str, Any]]:
-    """Yield live status/delta events, then a final ``done`` event with the reply."""
+    """Yield live status/delta events, then a final ``done`` event with the reply.
+
+    Prefer a long-lived stdin process when the harness supports it and a chat
+    id is available. Otherwise oneshot stream-json (optionally with native
+    ``--resume`` / ``--conversation`` when ``config.conversationId`` is set).
+    """
     status = get_adapter_status(provider, config)
     if not status.get("available"):
         yield {
@@ -145,6 +152,43 @@ def stream_adapter(
         return
 
     harness = get_harness(provider)
+
+    # Long-lived process per chat+harness when the CLI supports stdin multi-turn.
+    if (
+        prefer_live
+        and configuration_id
+        and harness is not None
+        and harness.supports_live_stdin
+    ):
+        from .live import stream_live_turn
+
+        live_done: dict[str, Any] | None = None
+        for event in stream_live_turn(
+            configuration_id=configuration_id,
+            provider=provider,
+            prompt=prompt,
+            config=config,
+            timeout=timeout,
+        ):
+            if event.get("type") == "done":
+                live_done = event
+                continue
+            yield event
+        if live_done is not None:
+            err = str(live_done.get("error") or "")
+            start_failed = any(
+                tip in err
+                for tip in (
+                    "Failed to start",
+                    "Failed to write",
+                    "is not running",
+                )
+            )
+            if live_done.get("ok") or not start_failed:
+                yield {**live_done, "adapter": status}
+                return
+            # Otherwise fall through to oneshot stream / resume.
+
     cmd = _build_stream_command(provider, prompt, config)
     if not cmd:
         result = run_adapter(provider, prompt, config=config, timeout=timeout)
@@ -155,12 +199,24 @@ def stream_adapter(
         }
         return
 
+    cfg = config or {}
+    resuming = bool(
+        str(cfg.get("conversationId") or "").strip()
+        or str((cfg.get("settings") or {}).get("conversationId") or "").strip()
+    )
+    try:
+        from agent_cowork.store import PROVIDER_LABELS
+
+        label = PROVIDER_LABELS.get(provider, provider)
+    except ImportError:
+        label = provider
     yield {
         "type": "status",
         "phase": "starting",
-        "detail": f"Starting {provider}…",
+        "detail": f"Continuing {label}…" if resuming else f"Working with {label}…",
         "provider": provider,
         "command": cmd,
+        "resuming": resuming,
     }
 
     assembled = ""
@@ -168,6 +224,7 @@ def stream_adapter(
     thinking_acc = ""
     stdout_buf: list[str] = []
     usage_acc: dict[str, Any] = {}
+    conversation_id_acc = ""
     use_stream_json = bool(harness and harness.supports_stream_json)
     stream_env = harness.stream_env(config) if harness else None
 
@@ -177,6 +234,14 @@ def stream_adapter(
         for key in ("tokensIn", "tokensOut", "spent", "currency"):
             if key in parsed and parsed[key] is not None:
                 usage_acc[key] = parsed[key]
+
+    def _merge_conversation(parsed: dict[str, Any]) -> None:
+        nonlocal conversation_id_acc
+        if parsed.get("type") != "conversation":
+            return
+        value = str(parsed.get("conversationId") or "").strip()
+        if value:
+            conversation_id_acc = value
 
     def _merge_thinking(parsed: dict[str, Any]) -> None:
         nonlocal thinking_acc
@@ -226,6 +291,8 @@ def stream_adapter(
                         yield {**parsed, "provider": provider}
                     elif parsed.get("type") == "status":
                         yield {**parsed, "provider": provider}
+                    elif parsed.get("type") == "conversation":
+                        _merge_conversation(parsed)
                     elif parsed.get("type") == "usage":
                         _merge_usage(parsed)
                         yield {**parsed, "provider": provider}
@@ -267,6 +334,8 @@ def stream_adapter(
                     done["usage"] = dict(usage_acc)
                 if thinking_acc.strip():
                     done["thinking"] = thinking_acc.strip()
+                if conversation_id_acc:
+                    done["conversationId"] = conversation_id_acc
                 yield done
                 return
         return

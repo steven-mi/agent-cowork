@@ -24,9 +24,11 @@ from .sessions import (
     build_turn_prompt,
     delete_session,
     ensure_session,
+    harness_conversation_id,
     list_sessions,
     load_session,
     search_messages,
+    set_harness_conversation_id,
     switch_harness,
 )
 from .model_cache import get_all_harness_models, get_harness_models
@@ -401,12 +403,15 @@ def create_app() -> FastAPI:
     @app.delete("/api/sessions/{configuration_id}")
     def sessions_delete(configuration_id: str) -> dict[str, bool]:
         """Delete a chat: configuration + session file + secrets."""
+        from agent_cowork.adapters.live import stop_live_sessions
+
         state = load_state()
         exists = any(
             c.get("id") == configuration_id for c in state.get("configurations") or []
         )
         if not exists and load_session(configuration_id) is None:
             raise HTTPException(404, "Session not found")
+        stop_live_sessions(configuration_id)
         if exists:
             delete_configuration(configuration_id)
         else:
@@ -477,6 +482,54 @@ def create_app() -> FastAPI:
         adapter_config = effective_adapter_config(config, provider, state=state)
         return config, adapter_config, provider, content
 
+    def _with_harness_resume(
+        configuration_id: str,
+        provider: str,
+        adapter_config: dict[str, Any],
+        *,
+        for_stream: bool = True,
+    ) -> tuple[dict[str, Any], str | None, bool]:
+        """Decide native continuity vs history injection for this turn.
+
+        Returns ``(config, resume_id, use_latest_only)``.
+
+        Streaming path prefers a long-lived stdin process when available.
+        Oneshot path (and Cursor/Codex) uses native resume flags + stored ids.
+        """
+        from agent_cowork.adapters.live import live_pool
+        from agent_cowork.adapters.registry import get_harness
+
+        harness = get_harness(provider)
+        if for_stream and harness is not None and harness.supports_live_stdin:
+            fingerprint = harness.live_fingerprint(adapter_config)
+            if live_pool().has_active(
+                configuration_id, provider, fingerprint=fingerprint
+            ):
+                return adapter_config, None, True
+            # New live process: inject history on the first stdin turn.
+            return adapter_config, None, False
+
+        if harness is None or not harness.supports_oneshot_resume:
+            return adapter_config, None, False
+        conversation_id = harness_conversation_id(configuration_id, provider)
+        if not conversation_id:
+            return adapter_config, None, False
+        next_cfg = dict(adapter_config)
+        next_cfg["conversationId"] = conversation_id
+        return next_cfg, conversation_id, True
+
+    def _persist_harness_conversation(
+        configuration_id: str, provider: str, result: dict[str, Any] | None
+    ) -> None:
+        from agent_cowork.adapters.registry import get_harness
+
+        conversation_id = str((result or {}).get("conversationId") or "").strip()
+        harness = get_harness(provider)
+        if conversation_id and harness is not None and (
+            harness.supports_oneshot_resume or harness.supports_live_stdin
+        ):
+            set_harness_conversation_id(configuration_id, provider, conversation_id)
+
     @app.post("/api/sessions/{configuration_id}/turn")
     def sessions_turn(configuration_id: str, body: SessionTurnBody) -> dict[str, Any]:
         """Persist the user message, run the Active harness CLI, persist the reply."""
@@ -499,6 +552,9 @@ def create_app() -> FastAPI:
             next_cfg["name"] = title
             config = upsert_configuration(next_cfg)
 
+        adapter_config, _resume_id, use_latest_only = _with_harness_resume(
+            configuration_id, str(provider), adapter_config, for_stream=False
+        )
         status = get_adapter_status(str(provider), adapter_config)
         if not status.get("available"):
             session = append_message(
@@ -518,8 +574,14 @@ def create_app() -> FastAPI:
                 "error": status.get("message"),
             }
 
-        prompt = build_turn_prompt(configuration_id) or content
+        # Live process / oneshot resume: latest user text only. Else inject history.
+        prompt = (
+            content
+            if use_latest_only
+            else (build_turn_prompt(configuration_id) or content)
+        )
         result = run_adapter(str(provider), prompt, config=adapter_config)
+        _persist_harness_conversation(configuration_id, str(provider), result)
         reply = (result.get("text") or "").strip()
         if not reply:
             reply = (
@@ -596,16 +658,27 @@ def create_app() -> FastAPI:
                     "provider": provider,
                 }
             )
-            prompt = build_turn_prompt(configuration_id) or content
+            turn_config, _resume_id, use_latest_only = _with_harness_resume(
+                configuration_id, str(provider), adapter_config, for_stream=True
+            )
+            prompt = (
+                content
+                if use_latest_only
+                else (build_turn_prompt(configuration_id) or content)
+            )
             final: dict[str, Any] | None = None
             for event in stream_adapter(
-                str(provider), prompt, config=adapter_config
+                str(provider),
+                prompt,
+                config=turn_config,
+                configuration_id=configuration_id,
             ):
                 if event.get("type") == "done":
                     final = event
                     continue
                 yield emit(event)
 
+            _persist_harness_conversation(configuration_id, str(provider), final)
             reply = ((final or {}).get("text") or "").strip()
             if not reply:
                 reply = (
@@ -817,6 +890,10 @@ def create_app() -> FastAPI:
         from_provider = body.fromProvider or session.get("provider") or config.get(
             "provider"
         )
+        from agent_cowork.adapters.live import stop_live_sessions
+
+        # Drop long-lived CLI processes so the next harness starts clean.
+        stop_live_sessions(configuration_id)
         # Session-only switch: keep every Active harness profile intact.
         return switch_harness(
             configuration_id,

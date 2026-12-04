@@ -10,18 +10,30 @@ from agent_cowork.adapters.stream import (
 
 def test_antigravity_step_update_text_deltas() -> None:
     line = (
-        '{"event":"init","init":{"model":"gemini-4-neon-medium"}}'
+        '{"event":"init","conversation_id":"conv-abc","init":{"model":"gemini-4-neon-medium"}}'
         '{"event":"step_update","step_update":{"step_type":"agent_response","state":"ACTIVE","text_delta":"Hello "}}'
         '{"event":"step_update","step_update":{"step_type":"agent_response","state":"ACTIVE","text_delta":"**world**"}}'
-        '{"event":"result","result":{"status":"SUCCESS","response":"Hello **world**\\n"}}'
+        '{"event":"result","result":{"conversation_id":"conv-abc","status":"SUCCESS","response":"Hello **world**\\n"}}'
     )
     events = parse_stream_line(line)
+    statuses = [e for e in events if e.get("type") == "status"]
+    assert statuses and statuses[0]["detail"] == "gemini-4-neon-medium"
+    assert "Starting" not in statuses[0]["detail"]
+    conversations = [e for e in events if e.get("type") == "conversation"]
+    assert any(e.get("conversationId") == "conv-abc" for e in conversations)
     deltas = [e for e in events if e.get("type") == "delta"]
     assert any(e.get("text") == "Hello " for e in deltas)
     assert any(e.get("text") == "**world**" for e in deltas)
     assert any(e.get("replace") and "Hello **world**" in str(e.get("text")) for e in deltas)
     final = extract_final_text_from_stream(line)
     assert final.startswith("Hello **world**")
+
+
+def test_antigravity_init_without_model_avoids_starting_copy() -> None:
+    events = parse_stream_line('{"event":"init","init":{"cwd":"/tmp"}}')
+    assert events == [
+        {"type": "status", "phase": "starting", "detail": "Antigravity"}
+    ]
 
 
 def test_claude_thinking_and_text_deltas() -> None:
@@ -82,6 +94,7 @@ def test_cursor_thinking_deltas_skip_empty() -> None:
 
 def test_codex_reasoning_and_agent_message_items() -> None:
     line = (
+        '{"type":"thread.started","thread_id":"thr-1"}'
         '{"type":"turn.started"}'
         '{"type":"item.completed","item":{"id":"item_0","type":"reasoning",'
         '"text":"Plan the answer"}}'
@@ -94,6 +107,8 @@ def test_codex_reasoning_and_agent_message_items() -> None:
     thinking = [e for e in events if e.get("type") == "thinking"]
     deltas = [e for e in events if e.get("type") == "delta"]
     usage = [e for e in events if e.get("type") == "usage"]
+    assert any(e.get("conversationId") == "thr-1" for e in events)
+    assert any(e.get("type") == "turn_complete" for e in events)
     assert thinking == [
         {"type": "thinking", "text": "Plan the answer", "block": True}
     ]

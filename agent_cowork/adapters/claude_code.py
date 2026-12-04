@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from .cli_model import append_model_flag
 from .protocol import Harness
+from .session_ids import conversation_id_from_config, extract_conversation_id
 from .spawn import (
     extract_text_payload,
     is_conversation_only,
@@ -23,6 +25,23 @@ def resolve_binary_for(config: dict[str, Any] | None = None) -> str | None:
         DEFAULT_BINARY,
         accept_basenames=(DEFAULT_BINARY,),
     )
+
+
+def _append_mode_flags(cmd: list[str], cfg: dict[str, Any]) -> list[str]:
+    from agent_cowork.modes import resolve_mode
+
+    permission = resolve_mode({**cfg, "provider": "claude-code"})
+    if is_conversation_only(cfg):
+        # Official: empty --tools disables built-in tools (conversation-only).
+        cmd.extend(["--tools", ""])
+        if not permission:
+            permission = "dontAsk"
+    elif not permission:
+        # Avoid interactive permission prompts for local chat turns.
+        permission = "bypassPermissions"
+    if permission:
+        cmd.extend(["--permission-mode", permission])
+    return cmd
 
 
 def build_command(
@@ -44,23 +63,45 @@ def build_command(
         # Token-level text + thinking deltas for live chat rendering.
         cmd.append("--include-partial-messages")
     cmd = append_model_flag(cmd, cfg)
+    cmd = _append_mode_flags(cmd, cfg)
 
-    from agent_cowork.modes import resolve_mode
+    # Oneshot resume fallback when a live stdin process is unavailable.
+    conversation_id = conversation_id_from_config(cfg)
+    if conversation_id:
+        cmd.extend(["--resume", conversation_id])
 
-    # Prefer explicit profile mode; otherwise keep folder-aware defaults.
-    permission = resolve_mode({**cfg, "provider": "claude-code"})
-    if is_conversation_only(cfg):
-        # Official: empty --tools disables built-in tools (conversation-only).
-        cmd.extend(["--tools", ""])
-        if not permission:
-            permission = "dontAsk"
-    elif not permission:
-        # Avoid interactive permission prompts for local chat turns.
-        permission = "bypassPermissions"
-    if permission:
-        cmd.extend(["--permission-mode", permission])
     cmd.append(prompt)
     return cmd
+
+
+def build_live_command(*, config: dict[str, Any] | None = None) -> list[str]:
+    """Long-lived ``claude -p --input-format stream-json --output-format stream-json``."""
+    cfg = config or {}
+    settings = cfg.get("settings") or {}
+    binary = resolve_binary_for(cfg) or str(settings.get("cliPath") or DEFAULT_BINARY)
+    cmd: list[str] = [
+        binary,
+        "--print",
+        "--output-format",
+        "stream-json",
+        "--input-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+    ]
+    cmd = append_model_flag(cmd, cfg)
+    return _append_mode_flags(cmd, cfg)
+
+
+def format_live_user_message(prompt: str) -> str:
+    return json.dumps(
+        {
+            "type": "user",
+            "message": {"role": "user", "content": prompt},
+            "parent_tool_use_id": None,
+        },
+        ensure_ascii=False,
+    )
 
 
 def adapter_status(config: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -109,18 +150,32 @@ def run_oneshot(
     cmd = build_command(prompt, config=config)
     result = run_command(cmd, cwd=resolve_run_cwd(config), timeout=timeout)
     text = extract_text_payload(result.get("text") or "")
-    return {
+    conversation_id = None
+    stdout = str(result.get("stdout") or result.get("text") or "")
+    if stdout.strip().startswith("{"):
+        try:
+            payload = json.loads(stdout)
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict):
+            conversation_id = extract_conversation_id(payload)
+    out = {
         **result,
         "ok": bool(result.get("ok")) and bool(text),
         "text": text,
         "provider": "claude-code",
     }
+    if conversation_id:
+        out["conversationId"] = conversation_id
+    return out
 
 
 class ClaudeCodeHarness(Harness):
     """Harness plugin entry for Claude Code."""
 
     id = "claude-code"
+    supports_live_stdin = True
+    supports_oneshot_resume = True
 
     def status(self, config: dict[str, Any] | None = None) -> dict[str, Any]:
         return adapter_status(config)
@@ -139,6 +194,20 @@ class ClaudeCodeHarness(Harness):
             cfg["settings"] = settings
             return build_command(prompt, config=cfg, output_format="stream-json")
         return build_command(prompt, config=cfg)
+
+    def build_live_command(
+        self, *, config: dict[str, Any] | None = None
+    ) -> list[str]:
+        return build_live_command(config=config)
+
+    def format_live_user_message(
+        self, prompt: str, *, config: dict[str, Any] | None = None
+    ) -> str:
+        _ = config
+        return format_live_user_message(prompt)
+
+    def is_live_turn_complete(self, payload: dict[str, Any]) -> bool:
+        return str(payload.get("type") or "").lower() == "result"
 
     def run_oneshot(
         self,
