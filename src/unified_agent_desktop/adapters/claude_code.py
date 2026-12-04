@@ -11,19 +11,25 @@ DEFAULT_BINARY = "claude"
 
 
 def resolve_binary_for(config: dict[str, Any] | None = None) -> str | None:
-    return resolve_binary(config, DEFAULT_BINARY)
+    return resolve_binary(
+        config,
+        DEFAULT_BINARY,
+        accept_basenames=(DEFAULT_BINARY,),
+    )
 
 
 def build_command(
     prompt: str,
     *,
     config: dict[str, Any] | None = None,
+    output_format: str = "text",
 ) -> list[str]:
     cfg = config or {}
     settings = cfg.get("settings") or {}
     binary = resolve_binary_for(cfg) or str(settings.get("cliPath") or DEFAULT_BINARY)
+    fmt = str(settings.get("outputFormat") or output_format or "text").strip() or "text"
     # `--print` / `-p`: non-interactive; final answer on stdout.
-    cmd: list[str] = [binary, "--print", "--output-format", "text"]
+    cmd: list[str] = [binary, "--print", "--output-format", fmt]
     cmd = append_model_flag(cmd, cfg)
     # Avoid interactive permission prompts for local chat turns.
     permission = str(settings.get("permissionMode") or "bypassPermissions").strip()

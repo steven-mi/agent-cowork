@@ -15,7 +15,11 @@ DEFAULT_BINARY = "agy"
 
 
 def resolve_binary(config: dict[str, Any] | None = None) -> str | None:
-    return resolve_bin(config, DEFAULT_BINARY)
+    return resolve_bin(
+        config,
+        DEFAULT_BINARY,
+        accept_basenames=(DEFAULT_BINARY,),
+    )
 
 
 def build_command(

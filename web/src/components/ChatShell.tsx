@@ -60,6 +60,8 @@ export function ChatShell({
   const [switching, setSwitching] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [streamStatus, setStreamStatus] = useState<string | null>(null);
+  const [streamDraft, setStreamDraft] = useState("");
   const transcriptRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
@@ -103,7 +105,7 @@ export function ChatShell({
     const root = transcriptRef.current;
     if (!root || focusMessageId) return;
     root.scrollTop = root.scrollHeight;
-  }, [session?.messages.length, focusMessageId]);
+  }, [session?.messages.length, focusMessageId, streamDraft, streamStatus, sending]);
 
   // Chips: Active harnesses only — never invent Claude when none are Active.
   const harnesses: ProviderKind[] = [...enabledProviders];
@@ -166,21 +168,72 @@ export function ChatShell({
     if (!content) return;
     setSending(true);
     setError(null);
+    setStreamStatus("Starting…");
+    setStreamDraft("");
+    setDraft("");
     try {
-      const result = await api.sendTurn(config.id, {
-        content,
-        provider: activeProvider,
-      });
-      setSession(result.session);
-      setDraft("");
+      const finalEvent = await api.sendTurnStream(
+        config.id,
+        { content, provider: activeProvider },
+        (event) => {
+          const type = String(event.type || "");
+          if (type === "session" && event.session) {
+            setSession(event.session as ChatSession);
+            return;
+          }
+          if (type === "status") {
+            const detail = String(event.detail || "").trim();
+            const phase = String(event.phase || "");
+            if (detail) setStreamStatus(detail);
+            else if (phase === "thinking") setStreamStatus("Thinking…");
+            else if (phase === "tool") setStreamStatus("Using tools…");
+            else setStreamStatus("Working…");
+            return;
+          }
+          if (type === "delta") {
+            const text = String(event.text || "");
+            if (!text) return;
+            setStreamStatus(null);
+            setStreamDraft((prev) =>
+              event.replace ? text : `${prev}${text}`,
+            );
+            return;
+          }
+          if (type === "done" && event.session) {
+            setSession(event.session as ChatSession);
+          }
+        },
+      );
       onSessionUpdated?.();
-      if (!result.ok && result.error) {
-        setError(result.error);
+      if (finalEvent && finalEvent.ok === false && finalEvent.error) {
+        setError(String(finalEvent.error));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message);
+      // Only fall back when the stream route itself is missing (older servers).
+      if (/404|not found|failed:\s*404/i.test(message)) {
+        try {
+          const result = await api.sendTurn(config.id, {
+            content,
+            provider: activeProvider,
+          });
+          setSession(result.session);
+          onSessionUpdated?.();
+          if (!result.ok && result.error) setError(result.error);
+          else setError(null);
+        } catch (fallbackErr) {
+          setError(
+            fallbackErr instanceof Error
+              ? fallbackErr.message
+              : String(fallbackErr),
+          );
+        }
+      }
     } finally {
       setSending(false);
+      setStreamStatus(null);
+      setStreamDraft("");
     }
   }
 
@@ -321,6 +374,27 @@ export function ChatShell({
             </div>
           ))
         )}
+        {sending ? (
+          <div className="bubble assistant working" aria-live="polite">
+            {streamDraft ? (
+              <div className="stream-draft">{streamDraft}</div>
+            ) : (
+              <div className="working-row">
+                <span className="working-dots" aria-hidden>
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="working-label">
+                  {streamStatus || "Working…"}
+                </span>
+              </div>
+            )}
+            {streamDraft && streamStatus ? (
+              <div className="working-status">{streamStatus}</div>
+            ) : null}
+          </div>
+        ) : null}
         {error ? <div className="bubble system">{error}</div> : null}
       </div>
 
@@ -376,7 +450,7 @@ export function ChatShell({
             <textarea
               placeholder={
                 config
-                  ? "Message your agent… (saved locally; adapters stream later)"
+                  ? "Message your agent… (local CLI; streams while working)"
                   : "Select or create a chat first"
               }
               value={draft}

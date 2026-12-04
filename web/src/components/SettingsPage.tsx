@@ -21,10 +21,9 @@ interface Props {
   onOpenProvider: (provider: ProviderKind) => void;
   onCloseProvider: () => void;
   onEditConfig: (id: string) => void;
-  /** Leave Settings and restore the prior route (Save / Enable / Done). */
-  onReturnPrevious: () => void;
   onDeleted: (id: string) => void;
   onStateRefresh: () => void;
+  /** Done — leave Settings entirely (restore prior chat route). */
   onClose: () => void;
 }
 
@@ -37,7 +36,6 @@ export function SettingsPage({
   onOpenProvider,
   onCloseProvider,
   onEditConfig,
-  onReturnPrevious,
   onDeleted,
   onStateRefresh,
   onClose,
@@ -266,10 +264,9 @@ export function SettingsPage({
               onDeleted(id);
               refreshOverview();
             }}
-            // Close returns to `/settings` overview.
+            // Close / Save / Enable → Settings overview (`/settings`), never `/chat`.
             onBack={onCloseProvider}
-            // Save / Enable restore the prior route (e.g. `/chat/...`).
-            onClose={onReturnPrevious}
+            onClose={onCloseProvider}
           />
         </div>
       </main>

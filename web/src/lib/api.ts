@@ -186,6 +186,64 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  sendTurnStream: async (
+    configurationId: string,
+    body: { content: string; provider?: ProviderKind },
+    onEvent: (event: Record<string, unknown>) => void,
+  ) => {
+    const res = await fetch(
+      `/api/sessions/${encodeURIComponent(configurationId)}/turn/stream`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!res.ok) {
+      const text = await res.text();
+      let message = text || `Request failed: ${res.status}`;
+      try {
+        const parsed = JSON.parse(text) as { detail?: unknown };
+        if (typeof parsed.detail === "string" && parsed.detail.trim()) {
+          message = parsed.detail;
+        }
+      } catch {
+        /* keep raw */
+      }
+      throw new Error(message);
+    }
+    if (!res.body) {
+      throw new Error("Streaming response body missing");
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finalEvent: Record<string, unknown> | null = null;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const chunks = buffer.split("\n\n");
+      buffer = chunks.pop() ?? "";
+      for (const chunk of chunks) {
+        const line = chunk
+          .split("\n")
+          .map((l) => l.trim())
+          .find((l) => l.startsWith("data:"));
+        if (!line) continue;
+        const raw = line.slice("data:".length).trim();
+        if (!raw) continue;
+        try {
+          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          onEvent(parsed);
+          if (parsed.type === "done") finalEvent = parsed;
+        } catch {
+          /* ignore malformed SSE chunks */
+        }
+      }
+    }
+    return finalEvent;
+  },
   switchHarness: (
     configurationId: string,
     provider: ProviderKind,

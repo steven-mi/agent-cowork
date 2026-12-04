@@ -12,6 +12,7 @@ from .base import (
     PROVIDER_RUNNERS,
     get_adapter_status,
     run_adapter,
+    stream_adapter,
 )
 
 __all__ = [
@@ -24,4 +25,5 @@ __all__ = [
     "resolve_antigravity_binary",
     "run_adapter",
     "run_antigravity_oneshot",
+    "stream_adapter",
 ]

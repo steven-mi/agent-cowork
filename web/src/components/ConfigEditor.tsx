@@ -21,7 +21,7 @@ interface Props {
   variant?: "sheet" | "settings";
   onSaved: () => void;
   onDeleted: () => void;
-  /** After Save / successful Enable — leave the editor (Settings → prior page). */
+  /** After Save / successful Enable — leave the editor (Settings → `/settings`). */
   onClose: () => void;
   /** Settings Close / cancel — return to overview without leaving Settings. */
   onBack?: () => void;
@@ -110,7 +110,7 @@ export function ConfigEditor({
       setDraft(next);
       setMessage("Saved.");
       onSaved();
-      // Leave Settings / close the sheet — do not open a chat for this harness.
+      // Settings: return to `/settings` overview — never navigate to `/chat`.
       onClose();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
@@ -139,7 +139,7 @@ export function ConfigEditor({
       setDraft(next);
       setMessage(enabled ? "Enabled for chat." : "Deactivated.");
       onSaved();
-      // Enable matches Save: return to the prior page (never open a chat).
+      // Enable matches Save: return to Settings overview (never `/chat`).
       if (enabled) onClose();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));

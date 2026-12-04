@@ -12,7 +12,11 @@ DEFAULT_BINARY = "codex"
 
 
 def resolve_binary_for(config: dict[str, Any] | None = None) -> str | None:
-    return resolve_binary(config, DEFAULT_BINARY)
+    return resolve_binary(
+        config,
+        DEFAULT_BINARY,
+        accept_basenames=(DEFAULT_BINARY,),
+    )
 
 
 def build_command(
