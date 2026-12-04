@@ -224,13 +224,20 @@ export function ConfigSidebar({
   );
 
   // Opening a chat (URL, search jump, etc.) auto-unhides its project folder.
-  useEffect(() => {
-    if (!selectedId) return;
+  // Depend on the selected chat's workspace path — not on hiddenPaths — or
+  // Hide would immediately reverse while that project's chat is still open.
+  const selectedWorkspacePath = useMemo(() => {
+    if (!selectedId) return "";
     const config = configs.find((c) => c.id === selectedId);
-    const path = (config?.workspacePath || "").trim();
-    if (!path || !isProjectHidden(path, hiddenPaths)) return;
-    unhideProjectIfNeeded(path);
-  }, [selectedId, configs, hiddenPaths]);
+    return (config?.workspacePath || "").trim();
+  }, [selectedId, configs]);
+
+  useEffect(() => {
+    if (!selectedId || !selectedWorkspacePath) return;
+    // Read storage directly — do not subscribe to hiddenPaths here.
+    if (!isProjectHidden(selectedWorkspacePath)) return;
+    unhideProjectIfNeeded(selectedWorkspacePath);
+  }, [selectedId, selectedWorkspacePath]);
 
   const createNew = useCallback(async () => {
     if (!defaultProvider) {

@@ -63,4 +63,14 @@ hideProject("");
 hideProject("   ");
 assert(loadHiddenProjects().length === 0, "ignore blank paths");
 
+// Regression: hide must stick until an explicit open/select unhides that path.
+// ConfigSidebar previously re-ran auto-unhide whenever hiddenPaths changed,
+// so Hide immediately reversed while that project's chat was still open.
+hideProject("/Users/me/proj-a");
+assert(isProjectHidden("/Users/me/proj-a"), "hide sticks without select");
+unhideProjectIfNeeded("/Users/me/other");
+assert(isProjectHidden("/Users/me/proj-a"), "other path select leaves hide");
+unhideProjectIfNeeded("/Users/me/proj-a");
+assert(!isProjectHidden("/Users/me/proj-a"), "selecting that path unhides");
+
 console.log("hiddenProjects.test.ts: ok");
