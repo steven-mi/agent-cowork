@@ -664,21 +664,38 @@ code {
 }
 
 .session-item {
-  text-align: left;
+  position: relative;
+  display: flex;
+  align-items: stretch;
   width: 100%;
-  border: none;
-  background: transparent;
   border-radius: var(--radius);
-  padding: 10px 12px;
   transition: background var(--ease);
 }
 
-.session-item:hover {
+.session-item:hover,
+.session-item:focus-within {
   background: var(--fill);
 }
 
 .session-item.active {
   background: var(--accent-soft);
+}
+
+.session-item.deleting {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.session-item-main {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  padding-right: 36px;
+  color: inherit;
 }
 
 .session-item .name {
@@ -692,6 +709,41 @@ code {
   font-size: 11.5px;
   color: var(--muted);
   letter-spacing: -0.01em;
+}
+
+.session-item-delete {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--ease),
+    background var(--ease),
+    color var(--ease);
+}
+
+.session-item:hover .session-item-delete,
+.session-item:focus-within .session-item-delete,
+.session-item-delete:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.session-item-delete:hover,
+.session-item-delete:focus-visible {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
 }
 
 .sidebar-foot {

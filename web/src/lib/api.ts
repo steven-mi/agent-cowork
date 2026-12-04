@@ -123,10 +123,19 @@ export const api = {
         dryRun: true,
       }),
     }),
-  listSessions: () => request<ChatSessionSummary[]>("/api/sessions"),
+  listSessions: (opts?: { includeEmpty?: boolean }) => {
+    const includeEmpty = opts?.includeEmpty ?? true;
+    const q = includeEmpty ? "" : "?includeEmpty=false";
+    return request<ChatSessionSummary[]>(`/api/sessions${q}`);
+  },
   getSession: (configurationId: string) =>
     request<ChatSession>(
       `/api/sessions/${encodeURIComponent(configurationId)}`,
+    ),
+  deleteSession: (configurationId: string) =>
+    request<{ ok: boolean }>(
+      `/api/sessions/${encodeURIComponent(configurationId)}`,
+      { method: "DELETE" },
     ),
   searchSessions: (q: string, limit = 40) =>
     request<ChatSearchResult>(

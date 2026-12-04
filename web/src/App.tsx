@@ -17,6 +17,7 @@ import type {
 
 export default function App() {
   const [state, setState] = useState<AppState | null>(null);
+  const [listedIds, setListedIds] = useState<Set<string>>(() => new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [dataDir, setDataDir] = useState<string>("");
@@ -28,12 +29,19 @@ export default function App() {
   const [focusMessageId, setFocusMessageId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const [next, dir] = await Promise.all([api.getState(), api.dataDir()]);
+    const [next, dir, sessions] = await Promise.all([
+      api.getState(),
+      api.dataDir(),
+      api.listSessions({ includeEmpty: false }),
+    ]);
     setState(next);
     setDataDir(dir.path);
+    const withMessages = new Set(sessions.map((s) => s.configurationId));
+    setListedIds(withMessages);
     setSelectedId((prev) => {
       if (prev && next.configurations.some((c) => c.id === prev)) return prev;
-      return next.configurations[0]?.id ?? null;
+      const firstListed = next.configurations.find((c) => withMessages.has(c.id));
+      return firstListed?.id ?? null;
     });
   }, []);
 
@@ -50,6 +58,12 @@ export default function App() {
   const selected = useMemo(
     () => state?.configurations.find((c) => c.id === selectedId) ?? null,
     [state, selectedId],
+  );
+
+  const listedConfigs = useMemo(
+    () =>
+      (state?.configurations ?? []).filter((c) => listedIds.has(c.id)),
+    [state, listedIds],
   );
 
   const editing = useMemo(
@@ -104,7 +118,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <ConfigSidebar
-        configs={state.configurations}
+        configs={listedConfigs}
         selectedId={selectedId}
         dataDir={dataDir}
         defaultProvider={harness === "antigravity" ? "claude-code" : harness}
@@ -118,6 +132,10 @@ export default function App() {
             setView("chat");
             setSelectedId(config.id);
           });
+        }}
+        onDeleted={(id) => {
+          setEditingId((prev) => (prev === id ? null : prev));
+          void refresh();
         }}
         onEdit={(id) => {
           setView("chat");

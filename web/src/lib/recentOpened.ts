@@ -25,3 +25,13 @@ export function rememberOpened(id: string): string[] {
   }
   return next;
 }
+
+export function forgetOpened(id: string): string[] {
+  const next = loadRecentlyOpened().filter((x) => x !== id);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore quota / private mode */
+  }
+  return next;
+}

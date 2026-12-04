@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import {
+  forgetOpened,
   loadRecentlyOpened,
   rememberOpened,
 } from "../lib/recentOpened";
@@ -19,6 +20,7 @@ import type {
 import { PROVIDER_LABELS } from "../../../shared/types";
 
 interface Props {
+  /** Chats with at least one message — shown in Recent / Projects. */
   configs: AgentConfiguration[];
   selectedId: string | null;
   dataDir?: string;
@@ -27,6 +29,7 @@ interface Props {
   settingsOpen: boolean;
   onSelect: (id: string) => void;
   onCreated: (config: AgentConfiguration) => void;
+  onDeleted: (id: string) => void;
   onEdit: (id: string) => void;
   onOpenSettings: () => void;
   onJumpToMessage?: (configurationId: string, messageId: string) => void;
@@ -144,6 +147,7 @@ export function ConfigSidebar({
   settingsOpen,
   onSelect,
   onCreated,
+  onDeleted,
   onEdit,
   onOpenSettings,
   onJumpToMessage,
@@ -157,6 +161,7 @@ export function ConfigSidebar({
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(() =>
     loadCollapsedProjects(),
   );
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     void api.hostIdentity().then(setIdentity).catch(() => setIdentity(null));
@@ -189,6 +194,18 @@ export function ConfigSidebar({
   function selectChat(id: string) {
     setRecentlyOpenedIds(rememberOpened(id));
     onSelect(id);
+  }
+
+  async function deleteChat(id: string, name: string) {
+    if (!confirm(`Delete “${name}”?`)) return;
+    setDeletingId(id);
+    try {
+      await api.deleteSession(id);
+      setRecentlyOpenedIds(forgetOpened(id));
+      onDeleted(id);
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   function toggleProject(path: string) {
@@ -276,8 +293,10 @@ export function ConfigSidebar({
               key={`recent-${c.id}`}
               config={c}
               active={selectedId === c.id && !settingsOpen}
+              deleting={deletingId === c.id}
               onSelect={() => selectChat(c.id)}
               onEdit={() => onEdit(c.id)}
+              onDelete={() => void deleteChat(c.id, c.name)}
             />
           ))
         )}
@@ -317,8 +336,10 @@ export function ConfigSidebar({
                           key={`project-${group.path}-${c.id}`}
                           config={c}
                           active={selectedId === c.id && !settingsOpen}
+                          deleting={deletingId === c.id}
                           onSelect={() => selectChat(c.id)}
                           onEdit={() => onEdit(c.id)}
+                          onDelete={() => void deleteChat(c.id, c.name)}
                           nested
                         />
                       ))
@@ -410,37 +431,75 @@ export function ConfigSidebar({
 function SessionRow({
   config,
   active,
+  deleting,
   onSelect,
   onEdit,
+  onDelete,
   nested = false,
 }: {
   config: AgentConfiguration;
   active: boolean;
+  deleting?: boolean;
   onSelect: () => void;
   onEdit: () => void;
+  onDelete: () => void;
   nested?: boolean;
 }) {
   const when = config.updatedAt || config.createdAt;
   const dateLabel = formatChatDate(when);
   const path = formatWorkspacePath(config.workspacePath);
   return (
-    <button
-      className={`session-item ${nested ? "nested" : ""} ${active ? "active" : ""}`}
-      onClick={onSelect}
-      onDoubleClick={onEdit}
+    <div
+      className={`session-item ${nested ? "nested" : ""} ${active ? "active" : ""} ${deleting ? "deleting" : ""}`}
     >
-      <div className="session-item-row">
-        <div className="name">{config.name}</div>
-        {dateLabel ? (
-          <time className="date" dateTime={when}>
-            {dateLabel}
-          </time>
-        ) : null}
-      </div>
-      <div className="meta">
-        {PROVIDER_LABELS[config.provider]}
-        {path ? ` · ${path}` : ""}
-      </div>
-    </button>
+      <button
+        type="button"
+        className="session-item-main"
+        onClick={onSelect}
+        onDoubleClick={onEdit}
+      >
+        <div className="session-item-row">
+          <div className="name">{config.name}</div>
+          {dateLabel ? (
+            <time className="date" dateTime={when}>
+              {dateLabel}
+            </time>
+          ) : null}
+        </div>
+        <div className="meta">
+          {PROVIDER_LABELS[config.provider]}
+          {path ? ` · ${path}` : ""}
+        </div>
+      </button>
+      <button
+        type="button"
+        className="session-item-delete"
+        aria-label={`Delete ${config.name}`}
+        title="Delete"
+        disabled={deleting}
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete();
+        }}
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <path d="M3 6h18" />
+          <path d="M8 6V4h8v2" />
+          <path d="M19 6l-1 14H6L5 6" />
+          <path d="M10 11v6" />
+          <path d="M14 11v6" />
+        </svg>
+      </button>
+    </div>
   );
 }
