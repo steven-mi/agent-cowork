@@ -20,7 +20,6 @@ import {
 } from "../../../shared/types";
 import { unhideProjectIfNeeded } from "../lib/hiddenProjects";
 import { notifyChatComplete } from "../lib/notifications";
-import { formatWorkspacePath } from "../lib/workspace";
 import { HarnessLogo } from "./HarnessLogo";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ModePicker } from "./ModePicker";
@@ -503,18 +502,6 @@ export function ChatShell({
           <h2 title={session?.title || (config ? config.name : "New chat")}>
             {session?.title || (config ? config.name : "New chat")}
           </h2>
-          <p className="support">
-            {config
-              ? "Harnesses used in this session"
-              : "Press New in the sidebar, or pick a harness below."}
-          </p>
-          {config?.workspacePath ? (
-            <p className="workspace-path" title={config.workspacePath}>
-              {formatWorkspacePath(config.workspacePath)}
-            </p>
-          ) : config ? (
-            <p className="workspace-path">No folder · conversation only</p>
-          ) : null}
         </div>
         <div className="session-budget" aria-label="Session budget">
           <div className="label">This session</div>
