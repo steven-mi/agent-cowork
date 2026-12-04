@@ -302,7 +302,7 @@ export interface HarnessOverviewRow {
   reusedOnFirstRun: boolean;
   /** Quiet secondary line under the status. */
   detail: string;
-  /** Setup steps shown when Not Configured (and in the editor). */
+  /** Setup steps shown when the harness is not detected on this machine. */
   setupInstructions: string[];
 }
 

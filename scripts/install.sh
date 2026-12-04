@@ -21,7 +21,7 @@ ensure_uv() {
   export PATH="$HOME/.local/bin:$PATH"
   if ! command -v uv >/dev/null 2>&1; then
     echo "uv installed but not on PATH. Add \$HOME/.local/bin to PATH and re-run:" >&2
-    echo "  uvx --from ${REPO_GIT} uad serve" >&2
+    echo "  uvx --refresh --from ${REPO_GIT} uad serve --replace" >&2
     exit 1
   fi
 }
@@ -30,4 +30,5 @@ ensure_uv
 
 echo "Starting Agent Cowork (builds/embeds UI; no separate npm step)…"
 # --refresh: uvx caches git installs; without it you may keep an old checkout.
-exec uvx --refresh --from "${REPO_GIT}" uad serve --host "${HOST}" --port "${PORT}" "$@"
+# --refresh: pick up new git commits; --replace: stop a stale uad on this port.
+exec uvx --refresh --from "${REPO_GIT}" uad serve --replace --host "${HOST}" --port "${PORT}" "$@"

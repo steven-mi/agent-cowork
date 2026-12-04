@@ -488,7 +488,7 @@ def create_app() -> FastAPI:
             "<p>From the repo: <code>uv run uad serve --build</code> "
             "(or <code>npm run build</code>), then restart.</p>"
             "<p>Customers (no npm): "
-            "<code>uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve</code>.</p>"
+            "<code>uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --replace</code>.</p>"
             "<p>For hot reload during development: <code>uv run uad dev</code>.</p>"
             "</body></html>",
             encoding="utf-8",

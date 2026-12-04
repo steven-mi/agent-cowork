@@ -26,8 +26,22 @@ export default function App() {
   const [usage, setUsage] = useState<UsageSnapshot | null>(null);
   const [harness, setHarness] = useState<ProviderKind>("claude-code");
   const [view, setView] = useState<"chat" | "settings">("chat");
+  /** Page to restore when leaving Settings (Save / Enable / Done). */
+  const [settingsReturnView, setSettingsReturnView] = useState<"chat">("chat");
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
   const [focusMessageId, setFocusMessageId] = useState<string | null>(null);
+
+  const openSettings = useCallback(() => {
+    setSettingsReturnView(view === "settings" ? "chat" : view);
+    setEditingId(null);
+    setView("settings");
+  }, [view]);
+
+  const leaveSettings = useCallback(() => {
+    setEditingId(null);
+    // Restore whatever was open before Settings — do not select/open a chat.
+    setView(settingsReturnView);
+  }, [settingsReturnView]);
 
   const refresh = useCallback(async () => {
     const [next, dir, sessions] = await Promise.all([
@@ -162,10 +176,7 @@ export default function App() {
           setView("chat");
           setEditingId(id);
         }}
-        onOpenSettings={() => {
-          setEditingId(null);
-          setView("settings");
-        }}
+        onOpenSettings={openSettings}
         onNeedHarness={() => {
           setEditingId(null);
           setSelectedId(null);
@@ -189,16 +200,14 @@ export default function App() {
               setEditingId(id);
             }}
             onCloseEditor={() => setEditingId(null)}
+            onReturnPrevious={leaveSettings}
             onDeleted={(id) => {
               setEditingId((prev) => (prev === id ? null : prev));
               setSelectedId((prev) => (prev === id ? null : prev));
               void refresh();
             }}
             onStateRefresh={() => void refresh()}
-            onClose={() => {
-              setEditingId(null);
-              setView("chat");
-            }}
+            onClose={leaveSettings}
           />
         ) : (
           <>
@@ -221,10 +230,7 @@ export default function App() {
               activeWorkspacePath={state.meta.activeWorkspacePath}
               harnessModels={state.meta.harnessModels}
               onHarnessChange={setHarness}
-              onOpenSettings={() => {
-                setEditingId(null);
-                setView("settings");
-              }}
+              onOpenSettings={openSettings}
               onSessionUpdated={() => void refresh()}
               onWorkspaceChange={() => void refresh()}
               focusMessageId={focusMessageId}

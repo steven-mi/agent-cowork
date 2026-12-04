@@ -1733,21 +1733,40 @@ code {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   text-align: left;
   border: none;
   background: transparent;
   border-radius: 0;
-  padding: 14px 16px;
+  padding: 8px 10px 8px 6px;
 }
 
-.settings-harness-row:hover:not(:disabled),
-.settings-harness-row:focus-visible {
+.settings-harness-row:hover {
   background: var(--fill);
 }
 
-.settings-harness-row:disabled {
+.settings-harness-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  border: none;
+  background: transparent;
+  border-radius: 10px;
+  padding: 6px 10px;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.settings-harness-main:hover:not(:disabled),
+.settings-harness-main:focus-visible {
+  background: transparent;
+}
+
+.settings-harness-main:disabled {
   opacity: 0.65;
+  cursor: default;
 }
 
 .settings-harness-leading {
@@ -1794,6 +1813,22 @@ code {
   font-size: 12.5px;
   font-weight: 500;
   letter-spacing: -0.014em;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.settings-harness-status:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.settings-harness-status:hover:not(:disabled),
+.settings-harness-status:focus-visible {
+  background: rgba(26, 31, 40, 0.05);
 }
 
 .settings-harness-status.active {
