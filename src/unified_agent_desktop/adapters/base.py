@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any, Callable
 
+from . import antigravity, claude_code, codex, cursor, pi
 from .antigravity import adapter_status as antigravity_adapter_status
 from .antigravity import run_oneshot as antigravity_run
 from .claude_code import adapter_status as claude_code_adapter_status
@@ -12,6 +14,8 @@ from .cursor import adapter_status as cursor_adapter_status
 from .cursor import run_oneshot as cursor_run
 from .pi import adapter_status as pi_adapter_status
 from .pi import run_oneshot as pi_run
+from .spawn import extract_text_payload, run_command, run_command_streaming, workspace_cwd
+from .stream import parse_stream_line
 
 AdapterStatus = dict[str, Any]
 AdapterRunner = Callable[..., dict[str, Any]]
@@ -32,6 +36,9 @@ PROVIDER_RUNNERS: dict[str, AdapterRunner] = {
     "pi": pi_run,
 }
 
+# Harnesses that speak NDJSON stream-json on stdout for live chat updates.
+_STREAM_JSON_PROVIDERS = frozenset({"claude-code", "cursor", "antigravity"})
+
 
 def get_adapter_status(
     provider: str, config: dict[str, Any] | None = None
@@ -48,27 +55,11 @@ def get_adapter_status(
     return handler(config)
 
 
-def run_adapter(
-    provider: str,
-    prompt: str,
-    *,
-    config: dict[str, Any] | None = None,
-    timeout: float | None = 600.0,
+def _normalize_adapter_result(
+    provider: str, result: dict[str, Any]
 ) -> dict[str, Any]:
-    """Run a one-shot headless turn for ``provider`` and normalize the reply text."""
-    runner = PROVIDER_RUNNERS.get(provider)
-    if runner is None:
-        return {
-            "ok": False,
-            "provider": provider,
-            "error": f"No local CLI adapter wired for {provider} yet.",
-            "text": "",
-            "command": [],
-        }
-    result = runner(prompt, config=config, timeout=timeout)
     text = str(result.get("text") or "").strip()
     if not text:
-        # Antigravity returns structured `result`; unwrap common shapes.
         payload = result.get("result")
         if isinstance(payload, str):
             text = payload.strip()
@@ -90,3 +81,180 @@ def run_adapter(
         if ok
         else (result.get("error") or "Harness returned no assistant text"),
     }
+
+
+def run_adapter(
+    provider: str,
+    prompt: str,
+    *,
+    config: dict[str, Any] | None = None,
+    timeout: float | None = 600.0,
+) -> dict[str, Any]:
+    """Run a one-shot headless turn for ``provider`` and normalize the reply text."""
+    runner = PROVIDER_RUNNERS.get(provider)
+    if runner is None:
+        return {
+            "ok": False,
+            "provider": provider,
+            "error": f"No local CLI adapter wired for {provider} yet.",
+            "text": "",
+            "command": [],
+        }
+    result = runner(prompt, config=config, timeout=timeout)
+    return _normalize_adapter_result(provider, result)
+
+
+def _build_stream_command(
+    provider: str, prompt: str, config: dict[str, Any] | None
+) -> list[str] | None:
+    cfg = dict(config or {})
+    settings = dict(cfg.get("settings") or {})
+    if provider == "claude-code":
+        settings["outputFormat"] = "stream-json"
+        cfg["settings"] = settings
+        return claude_code.build_command(prompt, config=cfg, output_format="stream-json")
+    if provider == "cursor":
+        settings["outputFormat"] = "stream-json"
+        cfg["settings"] = settings
+        return cursor.build_command(prompt, config=cfg, output_format="stream-json")
+    if provider == "antigravity":
+        settings["outputFormat"] = "stream-json"
+        cfg["settings"] = settings
+        return antigravity.build_command(
+            prompt, config=cfg, output_format="stream-json"
+        )
+    if provider == "codex":
+        return codex.build_command(prompt, config=cfg)
+    if provider == "pi":
+        return pi.build_command(prompt, config=cfg)
+    return None
+
+
+def stream_adapter(
+    provider: str,
+    prompt: str,
+    *,
+    config: dict[str, Any] | None = None,
+    timeout: float | None = 600.0,
+) -> Iterator[dict[str, Any]]:
+    """Yield live status/delta events, then a final ``done`` event with the reply."""
+    status = get_adapter_status(provider, config)
+    if not status.get("available"):
+        yield {
+            "type": "done",
+            "ok": False,
+            "provider": provider,
+            "text": "",
+            "error": status.get("message") or "Harness CLI unavailable.",
+            "command": status.get("commandExample") or [],
+            "adapter": status,
+        }
+        return
+
+    cmd = _build_stream_command(provider, prompt, config)
+    if not cmd:
+        result = run_adapter(provider, prompt, config=config, timeout=timeout)
+        yield {
+            "type": "done",
+            **result,
+            "adapter": status,
+        }
+        return
+
+    yield {
+        "type": "status",
+        "phase": "starting",
+        "detail": f"Starting {provider}…",
+        "provider": provider,
+        "command": cmd,
+    }
+
+    assembled = ""
+    replaced = False
+    stdout_buf: list[str] = []
+    use_stream_json = provider in _STREAM_JSON_PROVIDERS
+
+    if use_stream_json:
+        for event in run_command_streaming(
+            cmd, cwd=workspace_cwd(config), timeout=timeout
+        ):
+            if event.get("type") == "line":
+                line = str(event.get("text") or "")
+                if event.get("stream") == "stdout":
+                    stdout_buf.append(line)
+                for parsed in parse_stream_line(line):
+                    if parsed.get("type") == "delta":
+                        text = str(parsed.get("text") or "")
+                        if not text:
+                            continue
+                        if parsed.get("replace"):
+                            assembled = text
+                            replaced = True
+                            yield {
+                                "type": "delta",
+                                "text": text,
+                                "replace": True,
+                                "provider": provider,
+                            }
+                        else:
+                            assembled += text
+                            yield {
+                                "type": "delta",
+                                "text": text,
+                                "replace": False,
+                                "provider": provider,
+                            }
+                    elif parsed.get("type") == "status":
+                        yield {**parsed, "provider": provider}
+            elif event.get("type") == "exit":
+                raw = "".join(stdout_buf) or str(event.get("stdout") or "")
+                final_text = assembled.strip()
+                if not final_text or (not replaced and not assembled):
+                    final_text = extract_text_payload(raw) or final_text
+                if not final_text:
+                    final_text = extract_text_payload(str(event.get("text") or ""))
+                ok = bool(event.get("returncode") == 0) and bool(final_text)
+                # Some CLIs exit 0 with only stream-json result envelopes.
+                if not ok and final_text and event.get("returncode") == 0:
+                    ok = True
+                yield {
+                    "type": "done",
+                    "ok": ok,
+                    "provider": provider,
+                    "text": final_text,
+                    "error": None
+                    if ok
+                    else (
+                        event.get("error")
+                        or event.get("stderr")
+                        or "Harness returned no assistant text"
+                    ),
+                    "command": cmd,
+                    "returncode": event.get("returncode"),
+                    "adapter": {**status, "binary": status.get("binary")},
+                }
+                return
+        return
+
+    # Non-stream CLIs: keep a working status, then return the oneshot result.
+    yield {
+        "type": "status",
+        "phase": "thinking",
+        "detail": "Waiting for harness reply…",
+        "provider": provider,
+    }
+    result = run_command(cmd, cwd=workspace_cwd(config), timeout=timeout)
+    text = extract_text_payload(
+        str(result.get("stdout") or result.get("text") or "")
+    )
+    normalized = _normalize_adapter_result(
+        provider, {**result, "text": text, "command": cmd}
+    )
+    if normalized.get("text"):
+        yield {
+            "type": "delta",
+            "text": normalized["text"],
+            "replace": True,
+            "provider": provider,
+        }
+    yield {"type": "done", **normalized, "adapter": status}

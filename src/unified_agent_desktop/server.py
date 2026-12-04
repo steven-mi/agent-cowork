@@ -3,14 +3,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import json
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
-from .adapters import get_adapter_status, run_adapter
+from .adapters import get_adapter_status, run_adapter, stream_adapter
 from .host_identity import host_identity
 from .paths import data_root
 from .sessions import (
@@ -31,12 +33,15 @@ from .store import (
     complete_first_run,
     dedupe_empty_configurations,
     delete_configuration,
+    effective_adapter_config,
     get_or_create_configuration,
     harness_budget_summary,
     harness_overview,
     load_state,
     remembered_harness_model,
+    retarget_configuration_provider,
     secret_present,
+    settings_match_provider,
     set_harness_model,
     set_secret,
     update_active_workspace,
@@ -396,9 +401,9 @@ def create_app() -> FastAPI:
             upsert_configuration(next_cfg)
         return session
 
-    @app.post("/api/sessions/{configuration_id}/turn")
-    def sessions_turn(configuration_id: str, body: SessionTurnBody) -> dict[str, Any]:
-        """Persist the user message, run the Active harness CLI, persist the reply."""
+    def _prepare_turn(
+        configuration_id: str, body: SessionTurnBody
+    ) -> tuple[dict[str, Any], dict[str, Any], str, str]:
         content = (body.content or "").strip()
         if not content:
             raise HTTPException(400, "content is required")
@@ -415,14 +420,24 @@ def create_app() -> FastAPI:
             raise HTTPException(404, "Configuration not found")
         if config.get("enabled") is False:
             raise HTTPException(400, "Harness is deactivated — enable it in Settings")
-        provider = body.provider or config.get("provider")
+        provider = str(body.provider or config.get("provider") or "")
         if provider not in SUPPORTED_PROVIDERS:
             raise HTTPException(400, "unsupported provider")
-        if config.get("provider") != provider:
-            # Keep config provider aligned with the selected chat harness.
-            config = dict(config)
-            config["provider"] = provider
-            config = upsert_configuration(config)
+        # Retarget settings/binary so Antigravity never keeps Claude’s cliPath, etc.
+        if config.get("provider") != provider or not settings_match_provider(
+            provider, config.get("settings") or {}
+        ):
+            config = upsert_configuration(
+                retarget_configuration_provider(config, provider, state=state)
+            )
+            state = load_state()
+        adapter_config = effective_adapter_config(config, provider, state=state)
+        return config, adapter_config, provider, content
+
+    @app.post("/api/sessions/{configuration_id}/turn")
+    def sessions_turn(configuration_id: str, body: SessionTurnBody) -> dict[str, Any]:
+        """Persist the user message, run the Active harness CLI, persist the reply."""
+        config, adapter_config, provider, content = _prepare_turn(configuration_id, body)
 
         try:
             session = append_message(
@@ -441,7 +456,7 @@ def create_app() -> FastAPI:
             next_cfg["name"] = title
             config = upsert_configuration(next_cfg)
 
-        status = get_adapter_status(str(provider), config)
+        status = get_adapter_status(str(provider), adapter_config)
         if not status.get("available"):
             session = append_message(
                 configuration_id,
@@ -460,7 +475,7 @@ def create_app() -> FastAPI:
                 "error": status.get("message"),
             }
 
-        result = run_adapter(str(provider), content, config=config)
+        result = run_adapter(str(provider), content, config=adapter_config)
         reply = (result.get("text") or "").strip()
         if not reply:
             reply = (
@@ -488,6 +503,84 @@ def create_app() -> FastAPI:
             },
             "error": None if result.get("ok") else result.get("error"),
         }
+
+    @app.post("/api/sessions/{configuration_id}/turn/stream")
+    def sessions_turn_stream(configuration_id: str, body: SessionTurnBody) -> StreamingResponse:
+        """SSE: status/delta events while the harness runs, then a final done+session."""
+        config, adapter_config, provider, content = _prepare_turn(configuration_id, body)
+
+        try:
+            session = append_message(
+                configuration_id,
+                role="user",
+                content=content,
+                provider=provider,
+                kind="chat",
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+        title = session.get("title")
+        if title and title != config.get("name"):
+            next_cfg = dict(config)
+            next_cfg["name"] = title
+            upsert_configuration(next_cfg)
+
+        def event_stream():
+            def emit(payload: dict[str, Any]) -> str:
+                return f"data: {json.dumps(payload, default=str)}\n\n"
+
+            yield emit(
+                {
+                    "type": "session",
+                    "session": session,
+                    "provider": provider,
+                }
+            )
+            final: dict[str, Any] | None = None
+            for event in stream_adapter(
+                str(provider), content, config=adapter_config
+            ):
+                if event.get("type") == "done":
+                    final = event
+                    continue
+                yield emit(event)
+
+            reply = ((final or {}).get("text") or "").strip()
+            if not reply:
+                reply = (
+                    (final or {}).get("error")
+                    or "Harness returned an empty reply."
+                )
+            done_session = append_message(
+                configuration_id,
+                role="assistant",
+                content=reply,
+                provider=provider,
+                kind="chat",
+            )
+            yield emit(
+                {
+                    "type": "done",
+                    "ok": bool((final or {}).get("ok")),
+                    "session": done_session,
+                    "adapter": (final or {}).get("adapter"),
+                    "error": None
+                    if (final or {}).get("ok")
+                    else (final or {}).get("error"),
+                    "text": reply,
+                    "provider": provider,
+                }
+            )
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     def _config_for_provider(provider: str) -> dict[str, Any] | None:
         state = load_state()
@@ -576,15 +669,15 @@ def create_app() -> FastAPI:
         if config is None:
             raise HTTPException(404, "Configuration not found")
         from_provider = body.fromProvider or config.get("provider")
-        # Keep configuration provider + remembered model in sync with the harness.
-        next_cfg = dict(config)
-        next_cfg["provider"] = body.provider
-        next_cfg = apply_model_to_configuration(
-            next_cfg, remembered_harness_model(body.provider, state)
+        # Retarget provider + settings/binary (never keep Claude’s cliPath on Antigravity).
+        next_cfg = retarget_configuration_provider(
+            config, body.provider, state=state
         )
         if (
             next_cfg.get("provider") != config.get("provider")
             or next_cfg.get("model") != config.get("model")
+            or next_cfg.get("settings") != config.get("settings")
+            or next_cfg.get("name") != config.get("name")
         ):
             upsert_configuration(next_cfg)
         return switch_harness(

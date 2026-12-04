@@ -118,10 +118,12 @@ def detect_vendor_configs() -> list[dict[str, Any]]:
             cursor_found.append(str(path))
             if path.suffix == ".json":
                 cursor_preview.update(_sanitize(_read_json(path)))
-    agent_path = _which("agent") or _which("cursor-agent")
+    # Prefer cursor-agent — bare `agent` often collides with unrelated tools.
+    agent_path = _which("cursor-agent") or _which("agent")
     if agent_path:
         cursor_found.append(agent_path)
         cursor_preview["agentPath"] = agent_path
+        cursor_preview.pop("cliPath", None)
     if cursor_found:
         hits.append(
             {
@@ -153,11 +155,17 @@ def detect_vendor_configs() -> list[dict[str, Any]]:
                 settings = _sanitize(_read_json(path))
                 if "agentMode" in settings:
                     antigravity_preview["mode"] = settings["agentMode"] or "default"
+                # Vendor settings must never overwrite the Antigravity binary with
+                # another CLI (e.g. a mistaken `claude` path from shared Gemini config).
+                settings.pop("cliPath", None)
+                settings.pop("agentPath", None)
                 antigravity_preview.update(settings)
     agy_cli = _which("agy")
     if agy_cli:
         antigravity_found.append(agy_cli)
         antigravity_preview["cliPath"] = agy_cli
+    else:
+        antigravity_preview["cliPath"] = "agy"
     if antigravity_found:
         hits.append(
             {

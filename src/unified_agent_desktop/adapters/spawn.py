@@ -6,20 +6,41 @@ import json
 import os
 import shutil
 import subprocess
+import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+
+def _basename_ok(name: str, accept_basenames: tuple[str, ...] | None) -> bool:
+    if not accept_basenames:
+        return True
+    base = Path(name).name.lower()
+    allowed = {item.lower() for item in accept_basenames}
+    if base in allowed:
+        return True
+    # Allow versioned installs like cursor-agent-2026.12.02
+    return any(base.startswith(f"{item.lower()}-") for item in accept_basenames)
 
 
 def resolve_binary(
     config: dict[str, Any] | None,
     *candidates: str,
     settings_keys: tuple[str, ...] = ("cliPath", "agentPath"),
+    accept_basenames: tuple[str, ...] | None = None,
 ) -> str | None:
+    """Resolve a harness binary, ignoring stale paths from another provider.
+
+    ``accept_basenames`` (e.g. ``("agy",)``) drops custom ``cliPath`` values
+    that clearly belong to a different CLI — the bug that made Antigravity
+    spawn ``claude`` after a harness switch.
+    """
+    allowed = accept_basenames or candidates
     settings = (config or {}).get("settings") or {}
     names: list[str] = []
     for key in settings_keys:
         custom = str(settings.get(key) or "").strip()
-        if custom:
+        if custom and _basename_ok(custom, allowed):
             names.append(custom)
     names.extend(candidates)
     seen: set[str] = set()
@@ -110,6 +131,124 @@ def run_command(
         "error": None
         if completed.returncode == 0 and text
         else (stderr.strip() or stdout.strip() or f"exit {completed.returncode}"),
+    }
+
+
+def run_command_streaming(
+    cmd: list[str],
+    *,
+    cwd: str | None = None,
+    timeout: float | None = 600.0,
+    env: dict[str, str] | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Yield stdout/stderr lines, then a final exit event."""
+    merged_env = os.environ.copy()
+    if env:
+        merged_env.update(env)
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=cwd,
+            env=merged_env,
+            bufsize=1,
+        )
+    except FileNotFoundError:
+        yield {
+            "type": "exit",
+            "ok": False,
+            "error": f"binary not found: {cmd[0] if cmd else '?'}",
+            "command": cmd,
+            "returncode": 127,
+            "stdout": "",
+            "stderr": "",
+            "text": "",
+        }
+        return
+    except OSError as exc:
+        yield {
+            "type": "exit",
+            "ok": False,
+            "error": str(exc),
+            "command": cmd,
+            "returncode": 1,
+            "stdout": "",
+            "stderr": "",
+            "text": "",
+        }
+        return
+
+    stdout_chunks: list[str] = []
+    stderr_chunks: list[str] = []
+    deadline = (time.monotonic() + timeout) if timeout else None
+
+    assert proc.stdout is not None
+    assert proc.stderr is not None
+
+    # Read stdout line-by-line for stream-json / partial text; drain stderr after.
+    try:
+        while True:
+            if deadline is not None and time.monotonic() > deadline:
+                proc.kill()
+                yield {
+                    "type": "exit",
+                    "ok": False,
+                    "error": "timed out",
+                    "command": cmd,
+                    "returncode": 124,
+                    "stdout": "".join(stdout_chunks),
+                    "stderr": "".join(stderr_chunks),
+                    "text": "".join(stdout_chunks).strip(),
+                }
+                return
+            line = proc.stdout.readline()
+            if line:
+                stdout_chunks.append(line)
+                yield {"type": "line", "stream": "stdout", "text": line.rstrip("\n")}
+                continue
+            if proc.poll() is not None:
+                break
+            time.sleep(0.02)
+
+        err = proc.stderr.read() or ""
+        if err:
+            stderr_chunks.append(err)
+            for part in err.splitlines():
+                yield {"type": "line", "stream": "stderr", "text": part}
+        returncode = proc.wait()
+    except Exception as exc:  # noqa: BLE001 — surface to chat as harness error
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        yield {
+            "type": "exit",
+            "ok": False,
+            "error": str(exc),
+            "command": cmd,
+            "returncode": 1,
+            "stdout": "".join(stdout_chunks),
+            "stderr": "".join(stderr_chunks),
+            "text": "".join(stdout_chunks).strip(),
+        }
+        return
+
+    stdout = "".join(stdout_chunks)
+    stderr = "".join(stderr_chunks)
+    text = stdout.strip()
+    yield {
+        "type": "exit",
+        "ok": returncode == 0 and bool(text),
+        "returncode": returncode,
+        "command": cmd,
+        "stdout": stdout,
+        "stderr": stderr,
+        "text": text,
+        "error": None
+        if returncode == 0 and text
+        else (stderr.strip() or stdout.strip() or f"exit {returncode}"),
     }
 
 

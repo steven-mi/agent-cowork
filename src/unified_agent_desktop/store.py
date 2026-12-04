@@ -95,6 +95,16 @@ def save_state(state: dict[str, Any]) -> None:
     state_path().write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
 
 
+# Expected CLI basenames per harness — stale cliPath from another provider is ignored.
+PROVIDER_CLI_NAMES: dict[str, tuple[str, ...]] = {
+    "claude-code": ("claude",),
+    "codex": ("codex",),
+    "cursor": ("cursor-agent", "agent"),
+    "antigravity": ("agy",),
+    "pi": ("pi",),
+}
+
+
 def default_settings(provider: str) -> dict[str, Any]:
     if provider == "claude-code":
         return {"cliPath": "claude", "allowedTools": ""}
@@ -109,7 +119,100 @@ def default_settings(provider: str) -> dict[str, Any]:
         }
     if provider == "pi":
         return {"cliPath": "pi", "printMode": True}
-    return {"agentPath": "agent", "mode": "agent"}
+    return {"agentPath": "cursor-agent", "mode": "agent"}
+
+
+def _basename_hints(settings: dict[str, Any]) -> set[str]:
+    from pathlib import Path
+
+    hints: set[str] = set()
+    for key in ("cliPath", "agentPath"):
+        raw = str(settings.get(key) or "").strip()
+        if not raw:
+            continue
+        name = Path(raw).name.lower()
+        if name:
+            hints.add(name)
+            # Strip common versioned suffixes: cursor-agent-2026.12.02
+            stem = name.split("-20")[0] if "-20" in name else name
+            hints.add(stem)
+    return hints
+
+
+def settings_match_provider(provider: str, settings: dict[str, Any] | None) -> bool:
+    """True when settings point at this harness’s CLI (or have no binary path yet)."""
+    expected = PROVIDER_CLI_NAMES.get(provider)
+    if not expected:
+        return True
+    hints = _basename_hints(settings or {})
+    if not hints:
+        return True
+    expected_l = {name.lower() for name in expected}
+    return bool(hints & expected_l)
+
+
+def retarget_configuration_provider(
+    config: dict[str, Any],
+    provider: str,
+    *,
+    state: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Point a chat/profile at ``provider`` with that harness’s own settings/binary.
+
+    Harness switches used to keep the previous ``cliPath`` (e.g. Claude’s
+    ``claude``) which made Antigravity spawn Claude. Reset settings whenever
+    the provider changes or the stored binary does not match.
+    """
+    if provider not in SUPPORTED_PROVIDERS:
+        raise ValueError(f"unsupported provider: {provider}")
+    next_cfg = deepcopy(config)
+    prev_provider = str(next_cfg.get("provider") or "")
+    prev_settings = dict(next_cfg.get("settings") or {})
+    next_cfg["provider"] = provider
+
+    profile = find_configuration_for_provider(provider, state=state)
+    if (
+        profile
+        and str(profile.get("id")) != str(next_cfg.get("id"))
+        and settings_match_provider(provider, profile.get("settings") or {})
+    ):
+        # Prefer the dedicated harness profile’s settings when retargeting a chat.
+        next_cfg["settings"] = deepcopy(profile.get("settings") or default_settings(provider))
+        if profile.get("authMode"):
+            next_cfg["authMode"] = profile["authMode"]
+        if profile.get("executionBackend"):
+            next_cfg["executionBackend"] = profile["executionBackend"]
+        if profile.get("usage"):
+            next_cfg["usage"] = deepcopy(profile["usage"])
+    elif prev_provider != provider or not settings_match_provider(provider, prev_settings):
+        next_cfg["settings"] = default_settings(provider)
+
+    remembered = remembered_harness_model(provider, state)
+    next_cfg = apply_model_to_configuration(next_cfg, remembered)
+    if _is_default_named(next_cfg) or prev_provider != provider:
+        # Keep custom chat titles; refresh default/imported names to the new harness.
+        if _is_default_named(next_cfg) or (
+            prev_provider
+            and prev_provider != provider
+            and PROVIDER_LABELS.get(prev_provider, "") in str(next_cfg.get("name") or "")
+        ):
+            next_cfg["name"] = default_configuration_name(provider)
+    return next_cfg
+
+
+def effective_adapter_config(
+    config: dict[str, Any],
+    provider: str,
+    *,
+    state: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Config used to spawn ``provider`` — never reuse another harness’s binary."""
+    root = state if state is not None else load_state()
+    next_cfg = retarget_configuration_provider(config, provider, state=root)
+    # Always ensure settings match before spawn (defense in depth).
+    if not settings_match_provider(provider, next_cfg.get("settings") or {}):
+        next_cfg["settings"] = default_settings(provider)
+    return next_cfg
 
 
 def _stable_stub_percent(seed: str, lo: int = 8, hi: int = 72) -> int:
@@ -425,6 +528,25 @@ def upsert_configuration(config: dict[str, Any]) -> dict[str, Any]:
         next_cfg["model"] = value
     if "enabled" not in next_cfg:
         next_cfg["enabled"] = True
+    provider = str(next_cfg.get("provider") or "")
+    if provider in SUPPORTED_PROVIDERS and not settings_match_provider(
+        provider, next_cfg.get("settings") or {}
+    ):
+        # Heal profiles that still point at another harness’s binary (e.g. agy→claude).
+        next_cfg["settings"] = {
+            **default_settings(provider),
+            **{
+                k: v
+                for k, v in dict(next_cfg.get("settings") or {}).items()
+                if k not in {"cliPath", "agentPath"}
+            },
+        }
+        defaults = default_settings(provider)
+        next_cfg["settings"]["cliPath"] = defaults.get("cliPath", next_cfg["settings"].get("cliPath"))
+        if "agentPath" in defaults:
+            next_cfg["settings"]["agentPath"] = defaults["agentPath"]
+        elif "agentPath" in next_cfg["settings"]:
+            next_cfg["settings"].pop("agentPath", None)
     idx = next((i for i, c in enumerate(configs) if c.get("id") == next_cfg.get("id")), -1)
     # Enforce one profile per harness: fold new ids into the existing provider row.
     if idx < 0 and next_cfg.get("provider"):

@@ -242,7 +242,6 @@ export default function App() {
               // Stay in Settings — never navigate to chat for harness setup.
               setEditingId(id);
             }}
-            onReturnPrevious={leaveSettings}
             onDeleted={(id) => {
               setEditingId((prev) => (prev === id ? null : prev));
               void refresh().then(() => {

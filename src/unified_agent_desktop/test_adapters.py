@@ -79,8 +79,31 @@ def test_cursor_command_uses_print(tmp_path: Path) -> None:
     )
     assert cmd[0] == str(binary)
     assert "--print" in cmd
-    assert "--trust" in cmd
+    assert "--force" in cmd
+    assert "--trust" not in cmd
     assert cmd[-1] == "hello"
+
+
+def test_antigravity_ignores_claude_clipath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from unified_agent_desktop.adapters import antigravity
+
+    agy = tmp_path / "agy"
+    agy.write_text("#!/bin/sh\n", encoding="utf-8")
+    agy.chmod(0o755)
+    claude = tmp_path / "claude"
+    claude.write_text("#!/bin/sh\n", encoding="utf-8")
+    claude.chmod(0o755)
+
+    monkeypatch.setenv("PATH", str(tmp_path))
+    binary = antigravity.resolve_binary(
+        {"provider": "antigravity", "settings": {"cliPath": str(claude)}}
+    )
+    assert binary == str(agy)
+    cmd = antigravity.build_command(
+        "hi",
+        config={"settings": {"cliPath": str(claude)}},
+    )
+    assert cmd[0] == str(agy)
 
 
 def test_pi_command_uses_print(tmp_path: Path) -> None:

@@ -58,7 +58,7 @@ export function useAppRoute(): {
   return { pathname, route, navigate };
 }
 
-/** Remember a return path for Settings → Save/Enable/Done. */
+/** Remember a return path for Settings → Done (Save/Enable stay on `/settings`). */
 export function useSettingsReturnPath(): {
   rememberReturnPath: (pathname: string) => void;
   consumeReturnPath: () => string;

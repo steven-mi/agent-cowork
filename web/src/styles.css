@@ -1104,6 +1104,69 @@ code {
   font-style: italic;
 }
 
+.bubble.working {
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.working-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.working-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.working-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 70%, var(--muted));
+  animation: working-bounce 1.05s ease-in-out infinite;
+}
+
+.working-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.working-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.working-label {
+  letter-spacing: -0.01em;
+}
+
+.working-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stream-draft {
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+
+@keyframes working-bounce {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
 @keyframes focus-pulse {
   from {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent);

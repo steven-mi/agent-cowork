@@ -16,6 +16,7 @@ def resolve_binary_for(config: dict[str, Any] | None = None) -> str | None:
         config,
         *DEFAULT_BINARIES,
         settings_keys=("agentPath", "cliPath"),
+        accept_basenames=DEFAULT_BINARIES,
     )
 
 
@@ -23,6 +24,7 @@ def build_command(
     prompt: str,
     *,
     config: dict[str, Any] | None = None,
+    output_format: str = "text",
 ) -> list[str]:
     cfg = config or {}
     settings = cfg.get("settings") or {}
@@ -30,17 +32,21 @@ def build_command(
         resolve_binary_for(cfg)
         or str(settings.get("agentPath") or settings.get("cliPath") or DEFAULT_BINARIES[0])
     )
+    # Current cursor-agent rejects unknown flags (e.g. older builds without --trust).
+    # Stick to --print / --force / --workspace which are widely supported.
+    fmt = str(settings.get("outputFormat") or output_format or "text").strip() or "text"
     cmd: list[str] = [
         binary,
         "--print",
         "--output-format",
-        "text",
-        "--trust",
+        fmt,
     ]
     cmd = append_model_flag(cmd, cfg)
     # Auto-approve tool use for local chat unless the profile opts out.
     if settings.get("force", True):
         cmd.append("--force")
+    if fmt in {"stream-json", "streaming-json"} and settings.get("streamPartial", True):
+        cmd.append("--stream-partial-output")
     workspace = workspace_cwd(cfg)
     if workspace:
         cmd.extend(["--workspace", workspace])
