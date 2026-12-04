@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Install uv (if needed) and run Unified Agent Desktop in production mode.
+# Install uv (if needed) and run Agent Cowork in production mode.
 # Usage:
 #   curl -LsSf https://raw.githubusercontent.com/steven-mi/agent-cowork/main/scripts/install.sh | sh
 set -eu
@@ -28,5 +28,5 @@ ensure_uv() {
 
 ensure_uv
 
-echo "Starting Unified Agent Desktop (builds/embeds UI; no separate npm step)…"
+echo "Starting Agent Cowork (builds/embeds UI; no separate npm step)…"
 exec uvx --from "${REPO_GIT}" uad serve --host "${HOST}" --port "${PORT}" "$@"
