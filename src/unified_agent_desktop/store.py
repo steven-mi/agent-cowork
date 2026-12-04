@@ -32,6 +32,7 @@ def empty_state() -> dict[str, Any]:
             "firstRunCompleted": False,
             "reusedProviders": [],
             "activeWorkspacePath": None,
+            "harnessModels": {},
             "createdAt": t,
             "updatedAt": t,
         },
@@ -80,6 +81,51 @@ def _stable_stub_percent(seed: str, lo: int = 8, hi: int = 72) -> int:
     return lo + (total % (span + 1))
 
 
+def remembered_harness_model(provider: str, state: dict[str, Any] | None = None) -> str | None:
+    """Last model picked for a harness, or None for the vendor default."""
+    root = state if state is not None else load_state()
+    models = (root.get("meta") or {}).get("harnessModels") or {}
+    raw = models.get(provider)
+    if raw is None:
+        return None
+    value = str(raw).strip()
+    if not value or value.lower() == "default":
+        return None
+    return value
+
+
+def set_harness_model(provider: str, model: str | None) -> dict[str, Any]:
+    """Persist the chosen model for a harness and return updated state."""
+    if provider not in SUPPORTED_PROVIDERS:
+        raise ValueError(f"unsupported provider: {provider}")
+    state = load_state()
+    meta = dict(state.get("meta") or {})
+    harness_models = dict(meta.get("harnessModels") or {})
+    value = (model or "").strip()
+    if not value or value.lower() == "default":
+        harness_models.pop(provider, None)
+        value = None
+    else:
+        harness_models[provider] = value
+    meta["harnessModels"] = harness_models
+    state["meta"] = meta
+    save_state(state)
+    return state
+
+
+def apply_model_to_configuration(
+    config: dict[str, Any], model: str | None
+) -> dict[str, Any]:
+    """Set or clear ``config['model']`` (None / default → omit)."""
+    next_cfg = dict(config)
+    value = (model or "").strip()
+    if not value or value.lower() == "default":
+        next_cfg.pop("model", None)
+    else:
+        next_cfg["model"] = value
+    return next_cfg
+
+
 def create_blank_configuration(
     provider: str,
     name: str | None = None,
@@ -103,6 +149,9 @@ def create_blank_configuration(
     }
     if workspace_path:
         config["workspacePath"] = workspace_path
+    remembered = remembered_harness_model(provider)
+    if remembered:
+        config["model"] = remembered
     return config
 
 
@@ -152,6 +201,13 @@ def upsert_configuration(config: dict[str, Any]) -> dict[str, Any]:
     configs: list[dict[str, Any]] = state["configurations"]
     next_cfg = deepcopy(config)
     next_cfg["updatedAt"] = _now()
+    # Normalize model: empty / "default" means vendor default (omit key).
+    raw = next_cfg.get("model")
+    value = str(raw).strip() if raw is not None else ""
+    if not value or value.lower() == "default":
+        next_cfg.pop("model", None)
+    else:
+        next_cfg["model"] = value
     idx = next((i for i, c in enumerate(configs) if c.get("id") == next_cfg.get("id")), -1)
     created = idx < 0
     if idx >= 0:

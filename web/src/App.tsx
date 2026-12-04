@@ -164,6 +164,7 @@ export default function App() {
               usage={usage}
               harness={harness}
               activeWorkspacePath={state.meta.activeWorkspacePath}
+              harnessModels={state.meta.harnessModels}
               onHarnessChange={setHarness}
               onSessionUpdated={() => void refresh()}
               onWorkspaceChange={() => void refresh()}

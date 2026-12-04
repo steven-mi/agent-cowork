@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from .cli_model import append_model_flag
 
 DEFAULT_BINARY = "agy"
 
@@ -36,10 +37,7 @@ def build_command(
     binary = resolve_binary(cfg) or str(settings.get("cliPath") or DEFAULT_BINARY)
     fmt = output_format or str(settings.get("outputFormat") or "stream-json")
     cmd: list[str] = [binary, "-p", prompt, "--output-format", fmt]
-
-    model = cfg.get("model")
-    if model:
-        cmd.extend(["--model", str(model)])
+    cmd = append_model_flag(cmd, cfg)
 
     mode = settings.get("mode")
     if mode and str(mode) not in {"", "default"}:

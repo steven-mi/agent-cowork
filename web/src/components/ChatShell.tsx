@@ -12,8 +12,13 @@ import type {
   ProviderKind,
   UsageSnapshot,
 } from "../../../shared/types";
-import { CORE_HARNESSES, PROVIDER_LABELS } from "../../../shared/types";
+import {
+  CORE_HARNESSES,
+  PROVIDER_LABELS,
+  normalizeHarnessModelId,
+} from "../../../shared/types";
 import { formatWorkspacePath } from "../lib/workspace";
+import { ModelPicker } from "./ModelPicker";
 import { WorkspaceFolderPicker } from "./WorkspaceFolderPicker";
 
 interface Props {
@@ -23,6 +28,8 @@ interface Props {
   onHarnessChange: (provider: ProviderKind) => void;
   /** Active project folder used for new sessions (fallback when chat has none). */
   activeWorkspacePath?: string | null;
+  /** Last-picked model per harness (from app meta). */
+  harnessModels?: Partial<Record<ProviderKind, string>>;
   /** Called after a harness switch so the parent can refresh config list. */
   onSessionUpdated?: () => void;
   /** Called after workspace path changes (active + optional session). */
@@ -36,6 +43,7 @@ export function ChatShell({
   harness,
   onHarnessChange,
   activeWorkspacePath = null,
+  harnessModels = {},
   onSessionUpdated,
   onWorkspaceChange,
   focusMessageId,
@@ -44,6 +52,7 @@ export function ChatShell({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [modelSaving, setModelSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -94,6 +103,9 @@ export function ChatShell({
       : CORE_HARNESSES;
 
   const activeProvider = (config?.provider ?? harness) as ProviderKind;
+  const activeModel = normalizeHarnessModelId(
+    config?.model ?? harnessModels[activeProvider],
+  );
 
   async function selectHarness(provider: ProviderKind) {
     if (!config) {
@@ -116,6 +128,24 @@ export function ChatShell({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSwitching(false);
+    }
+  }
+
+  async function selectModel(modelId: string) {
+    if (modelSaving) return;
+    setModelSaving(true);
+    setError(null);
+    try {
+      await api.setHarnessModel(
+        activeProvider,
+        modelId === "default" ? null : modelId,
+        config?.id,
+      );
+      onSessionUpdated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setModelSaving(false);
     }
   }
 
@@ -270,25 +300,33 @@ export function ChatShell({
 
       <div className="composer-dock">
         <div className="composer-panel">
-          <div
-            className="harness-bar"
-            role="group"
-            aria-label="Coding harness"
-          >
-            {harnesses.map((p) => {
-              const active = activeProvider === p;
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  className={`harness-chip ${active ? "active" : ""}`}
-                  disabled={!config || switching}
-                  onClick={() => void selectHarness(p)}
-                >
-                  {PROVIDER_LABELS[p]}
-                </button>
-              );
-            })}
+          <div className="composer-controls">
+            <div
+              className="harness-bar"
+              role="group"
+              aria-label="Coding harness"
+            >
+              {harnesses.map((p) => {
+                const active = activeProvider === p;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`harness-chip ${active ? "active" : ""}`}
+                    disabled={switching || modelSaving}
+                    onClick={() => void selectHarness(p)}
+                  >
+                    {PROVIDER_LABELS[p]}
+                  </button>
+                );
+              })}
+            </div>
+            <ModelPicker
+              provider={activeProvider}
+              model={activeModel}
+              disabled={switching || modelSaving}
+              onChange={(id) => void selectModel(id)}
+            />
           </div>
 
           <WorkspaceFolderPicker

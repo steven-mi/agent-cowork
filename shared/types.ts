@@ -82,9 +82,70 @@ export interface AppMeta {
   reusedProviders: ProviderKind[];
   /** Active project folder applied to newly created sessions. */
   activeWorkspacePath?: string | null;
+  /** Last-picked model id per harness (applied on switch / new chat). */
+  harnessModels?: Partial<Record<ProviderKind, string>>;
   cliBaseUrl?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface HarnessModelOption {
+  id: string;
+  label: string;
+}
+
+/** Curated defaults shown in the composer when live vendor lists are unavailable. */
+export const HARNESS_MODELS: Record<ProviderKind, HarnessModelOption[]> = {
+  "claude-code": [
+    { id: "default", label: "Default" },
+    { id: "sonnet", label: "Sonnet" },
+    { id: "opus", label: "Opus" },
+    { id: "haiku", label: "Haiku" },
+  ],
+  codex: [
+    { id: "default", label: "Default" },
+    { id: "gpt-5.4", label: "GPT-5.4" },
+    { id: "gpt-5.3-codex", label: "GPT-5.3 Codex" },
+    { id: "o3", label: "o3" },
+  ],
+  cursor: [
+    { id: "default", label: "Default" },
+    { id: "gpt-5", label: "GPT-5" },
+    { id: "claude-4-sonnet", label: "Claude 4 Sonnet" },
+    { id: "composer-1", label: "Composer" },
+  ],
+  antigravity: [
+    { id: "default", label: "Default" },
+    { id: "gemini-4-hydrogen-medium", label: "Hydrogen Medium" },
+    { id: "gemini-4-hydrogen-high", label: "Hydrogen High" },
+    { id: "gemini-4-neon-medium", label: "Neon Medium" },
+    { id: "gemini-4-carbon-medium", label: "Carbon Medium" },
+  ],
+};
+
+/** Whether the local adapter already passes `--model` when spawning. */
+export const HARNESS_MODEL_CLI: Record<
+  ProviderKind,
+  { flag: string; wired: boolean }
+> = {
+  "claude-code": { flag: "--model", wired: false },
+  codex: { flag: "--model", wired: false },
+  cursor: { flag: "--model", wired: false },
+  antigravity: { flag: "--model", wired: true },
+};
+
+export function normalizeHarnessModelId(model?: string | null): string {
+  const value = (model ?? "").trim();
+  return value || "default";
+}
+
+export function harnessModelLabel(
+  provider: ProviderKind,
+  model?: string | null,
+): string {
+  const id = normalizeHarnessModelId(model);
+  const hit = HARNESS_MODELS[provider]?.find((m) => m.id === id);
+  return hit?.label ?? id;
 }
 
 export interface ActiveWorkspace {
