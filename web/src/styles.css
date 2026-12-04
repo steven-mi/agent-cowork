@@ -47,24 +47,25 @@
 }
 
 :root {
-  --ink: #1a1f1c;
-  --ink-soft: #3d4741;
-  --muted: #6e7a72;
-  --hairline: rgba(26, 31, 28, 0.08);
-  --hairline-strong: rgba(26, 31, 28, 0.12);
-  --fill: rgba(26, 31, 28, 0.04);
-  --fill-strong: rgba(26, 31, 28, 0.07);
-  --vibrancy: rgba(246, 248, 246, 0.72);
+  --ink: #1a1f28;
+  --ink-soft: #3d4554;
+  --muted: #6e788a;
+  --hairline: rgba(26, 31, 40, 0.08);
+  --hairline-strong: rgba(26, 31, 40, 0.12);
+  --fill: rgba(26, 31, 40, 0.04);
+  --fill-strong: rgba(26, 31, 40, 0.07);
+  --vibrancy: rgba(244, 247, 252, 0.72);
   --vibrancy-strong: rgba(255, 255, 255, 0.64);
   --panel: rgba(255, 255, 255, 0.55);
-  --accent: #1a7a62;
-  --accent-soft: rgba(26, 122, 98, 0.12);
-  --accent-ink: #0d4a3b;
-  --accent-on: #f5fbf8;
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.12);
+  --accent-ink: #1e40af;
+  --accent-on: #f5f8ff;
   --danger: #c23b3b;
-  --radius: 10px;
-  --radius-sm: 8px;
-  --radius-lg: 14px;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --radius-lg: 8px;
+  --radius-pill: 8px;
   --font: "Geist", "SF Pro Text", "Segoe UI Variable", "Helvetica Neue", sans-serif;
   --mono: "Geist Mono", "SF Mono", ui-monospace, monospace;
   --sidebar: 268px;
@@ -91,12 +92,12 @@ body {
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  background-color: #dfe8e2;
+  background-color: #dfe4ee;
   background-image:
-    radial-gradient(1100px 640px at 8% -8%, #c9ddd4 0%, transparent 58%),
-    radial-gradient(900px 560px at 100% 0%, #d5e0ea 0%, transparent 52%),
-    radial-gradient(700px 420px at 70% 110%, #e4ebe4 0%, transparent 55%),
-    linear-gradient(180deg, #e8efea 0%, #d9e3dc 100%);
+    radial-gradient(1100px 640px at 8% -8%, #c9d7ea 0%, transparent 58%),
+    radial-gradient(900px 560px at 100% 0%, #d0dced 0%, transparent 52%),
+    radial-gradient(700px 420px at 70% 110%, #e2e8f0 0%, transparent 55%),
+    linear-gradient(180deg, #e8edf4 0%, #d8e0ec 100%);
   background-attachment: fixed;
 }
 
@@ -130,12 +131,12 @@ code {
 .first-run-inner {
   width: min(420px, 100%);
   padding: 36px 32px 32px;
-  border-radius: 22px;
+  border-radius: 12px;
   background: var(--vibrancy-strong);
   border: 0.5px solid var(--hairline);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
-  box-shadow: 0 18px 48px rgba(26, 31, 28, 0.08);
+  box-shadow: 0 18px 48px rgba(26, 31, 40, 0.08);
 }
 
 .brand-mark {
@@ -205,7 +206,7 @@ code {
 .btn {
   border: 0.5px solid var(--hairline-strong);
   background: rgba(255, 255, 255, 0.45);
-  border-radius: 980px;
+  border-radius: var(--radius-pill);
   padding: 8px 16px;
   font-size: 13px;
   font-weight: 500;
@@ -278,7 +279,7 @@ code {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-radius: 18px;
+  border-radius: 10px;
   border: 0.5px solid var(--hairline);
   background: var(--vibrancy);
   backdrop-filter: var(--blur);
@@ -317,7 +318,33 @@ code {
   padding: 9px 14px;
   font-size: 13px;
   font-weight: 550;
-  border-radius: 980px;
+  border-radius: var(--radius-pill);
+}
+
+.session-section-label {
+  margin: 0 0 6px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.session-item-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.session-item .date {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 
 .session-list {
@@ -407,7 +434,7 @@ code {
 .hb-fill {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--accent), #2a9a7a);
+  background: linear-gradient(90deg, var(--accent), #60a5fa);
   border-radius: 99px;
 }
 
@@ -437,7 +464,7 @@ code {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: linear-gradient(160deg, #d7ebe3, #b9d8cc);
+  background: linear-gradient(160deg, #d7e3f5, #b9cce8);
   color: var(--accent-ink);
   display: grid;
   place-items: center;
@@ -514,9 +541,9 @@ code {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-radius: 18px;
+  border-radius: 10px;
   border: 0.5px solid var(--hairline);
-  background: rgba(252, 253, 252, 0.78);
+  background: rgba(252, 253, 255, 0.78);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.65) inset;
@@ -598,7 +625,7 @@ code {
 .session-meter > span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--accent), #2a9a7a);
+  background: linear-gradient(90deg, var(--accent), #60a5fa);
 }
 
 .session-budget .hint {
@@ -653,7 +680,7 @@ code {
   backdrop-filter: saturate(1.4) blur(18px);
   -webkit-backdrop-filter: saturate(1.4) blur(18px);
   padding: 10px;
-  box-shadow: 0 10px 30px rgba(26, 31, 28, 0.05);
+  box-shadow: 0 10px 30px rgba(26, 31, 40, 0.05);
 }
 
 .harness-bar {
@@ -662,7 +689,7 @@ code {
   margin-bottom: 10px;
   flex-wrap: nowrap;
   padding: 3px;
-  border-radius: 980px;
+  border-radius: var(--radius-pill);
   background: var(--fill);
   width: fit-content;
   max-width: 100%;
@@ -671,7 +698,7 @@ code {
 .harness-chip {
   border: none;
   background: transparent;
-  border-radius: 980px;
+  border-radius: var(--radius-sm);
   padding: 6px 14px;
   font-size: 12.5px;
   font-weight: 500;
@@ -691,7 +718,7 @@ code {
 .harness-chip.active {
   color: var(--accent-ink);
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 1px 2px rgba(26, 31, 28, 0.08);
+  box-shadow: 0 1px 2px rgba(26, 31, 40, 0.08);
 }
 
 .chat-composer {
