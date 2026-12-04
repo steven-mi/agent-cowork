@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from pathlib import Path
+from typing import Any
+
+from .paths import home
+
+
+def _exists(path: Path) -> bool:
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _sanitize(preview: dict[str, Any]) -> dict[str, Any]:
+    blocked = {
+        "apiKey",
+        "api_key",
+        "token",
+        "accessToken",
+        "refreshToken",
+        "password",
+        "secret",
+        "authorization",
+    }
+    out: dict[str, Any] = {}
+    for key, value in preview.items():
+        if key in blocked:
+            continue
+        if isinstance(value, (str, int, float, bool)):
+            out[key] = value
+        elif isinstance(value, list) and all(isinstance(v, str) for v in value):
+            out[key] = value[:20]
+    return out
+
+
+def _which(bin_name: str) -> str | None:
+    return shutil.which(bin_name)
+
+
+def detect_vendor_configs() -> list[dict[str, Any]]:
+    hits: list[dict[str, Any]] = []
+
+    claude_paths = [
+        home(".claude", "settings.json"),
+        home(".claude.json"),
+        home(".config", "claude", "settings.json"),
+    ]
+    claude_found: list[str] = []
+    claude_preview: dict[str, Any] = {}
+    for path in claude_paths:
+        if _exists(path):
+            claude_found.append(str(path))
+            claude_preview.update(_sanitize(_read_json(path)))
+    claude_cli = _which("claude")
+    if claude_cli:
+        claude_found.append(claude_cli)
+        claude_preview["cliPath"] = claude_cli
+    if claude_found:
+        hits.append(
+            {
+                "provider": "claude-code",
+                "label": "Claude Code",
+                "paths": claude_found,
+                "summary": "Found on this machine. Reuse copies non-secret hints into an app-local profile — vendor files stay untouched.",
+                "suggestedName": "Claude Code (imported)",
+                "previewSettings": claude_preview,
+            }
+        )
+
+    codex_paths = [
+        home(".codex", "config.toml"),
+        home(".codex", "config.json"),
+        home(".config", "codex", "config.toml"),
+    ]
+    codex_found: list[str] = []
+    codex_preview: dict[str, Any] = {"sandbox": "workspace-write"}
+    for path in codex_paths:
+        if _exists(path):
+            codex_found.append(str(path))
+    codex_cli = _which("codex")
+    if codex_cli:
+        codex_found.append(codex_cli)
+        codex_preview["cliPath"] = codex_cli
+    if codex_found:
+        hits.append(
+            {
+                "provider": "codex",
+                "label": "OpenAI Codex",
+                "paths": codex_found,
+                "summary": "Found on this machine. Import is a snapshot into app-local config — no silent sync.",
+                "suggestedName": "Codex (imported)",
+                "previewSettings": codex_preview,
+            }
+        )
+
+    cursor_paths = [
+        home(".cursor", "cli-config.json"),
+        home(".cursor", "mcp.json"),
+        home(".cursor", "argv.json"),
+    ]
+    cursor_found: list[str] = []
+    cursor_preview: dict[str, Any] = {}
+    for path in cursor_paths:
+        if _exists(path):
+            cursor_found.append(str(path))
+            if path.suffix == ".json":
+                cursor_preview.update(_sanitize(_read_json(path)))
+    agent_path = _which("agent") or _which("cursor-agent")
+    if agent_path:
+        cursor_found.append(agent_path)
+        cursor_preview["agentPath"] = agent_path
+    if cursor_found:
+        hits.append(
+            {
+                "provider": "cursor",
+                "label": "Cursor",
+                "paths": cursor_found,
+                "summary": "Found on this machine. Reuse snapshots CLI/MCP hints into an app-local profile.",
+                "suggestedName": "Cursor (imported)",
+                "previewSettings": cursor_preview,
+            }
+        )
+
+    return hits

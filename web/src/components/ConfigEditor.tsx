@@ -1,0 +1,273 @@
+import { useEffect, useState } from "react";
+import { api } from "../lib/api";
+import type {
+  AgentConfiguration,
+  AuthMode,
+  ExecutionBackend,
+  UsagePreferredSource,
+  VendorAccountKind,
+} from "../../../shared/types";
+import { PROVIDER_CAPABILITIES, PROVIDER_LABELS } from "../../../shared/types";
+
+interface Props {
+  config: AgentConfiguration;
+  onSaved: () => void;
+  onDeleted: () => void;
+  onClose: () => void;
+}
+
+export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
+  const [draft, setDraft] = useState(config);
+  const [apiKey, setApiKey] = useState("");
+  const [adminKey, setAdminKey] = useState("");
+  const [hasApi, setHasApi] = useState(false);
+  const [hasAdmin, setHasAdmin] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setDraft(config);
+    setApiKey("");
+    setAdminKey("");
+    setMessage(null);
+    void api.hasSecret(config.id, "apiKey").then(setHasApi);
+    void api.hasSecret(config.id, "adminKey").then(setHasAdmin);
+  }, [config]);
+
+  function setSetting(key: string, value: string) {
+    setDraft((d) => ({
+      ...d,
+      settings: { ...d.settings, [key]: value },
+    }));
+  }
+
+  async function save() {
+    setSaving(true);
+    setMessage(null);
+    try {
+      let next: AgentConfiguration = {
+        ...draft,
+        updatedAt: new Date().toISOString(),
+      };
+      next = await api.upsertConfiguration(next);
+      if (apiKey.trim()) {
+        next = await api.setSecret(draft.id, "apiKey", apiKey.trim());
+        setApiKey("");
+        setHasApi(true);
+      }
+      if (adminKey.trim()) {
+        next = await api.setSecret(draft.id, "adminKey", adminKey.trim());
+        setAdminKey("");
+        setHasAdmin(true);
+      }
+      setDraft(next);
+      setMessage("Saved.");
+      onSaved();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const caps = PROVIDER_CAPABILITIES[draft.provider];
+  const binaryKey = draft.provider === "cursor" ? "agentPath" : "cliPath";
+
+  return (
+    <div className="form-card" style={{ margin: 12 }}>
+      <div className="toolbar" style={{ justifyContent: "space-between" }}>
+        <strong>Edit · {PROVIDER_LABELS[draft.provider]}</strong>
+        <button className="btn" onClick={onClose}>
+          Close
+        </button>
+      </div>
+
+      <div className="cap-row">
+        <span className={`badge ${caps.interactiveChat ? "ok" : "warn"}`}>
+          Chat via local CLI
+        </span>
+        <span className={`badge ${caps.usageReadOfficial ? "ok" : "warn"}`}>
+          Official usage (gated)
+        </span>
+        <span className="badge ok">Config on disk</span>
+      </div>
+
+      <div className="form-grid" style={{ marginTop: 12 }}>
+        <div>
+          <label>Name</label>
+          <input
+            value={draft.name}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+          />
+        </div>
+        <div>
+          <label>Workspace path</label>
+          <input
+            value={draft.workspacePath ?? ""}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                workspacePath: e.target.value || undefined,
+              })
+            }
+            placeholder="/path/to/project"
+          />
+        </div>
+        <div>
+          <label>Model (optional)</label>
+          <input
+            value={draft.model ?? ""}
+            onChange={(e) =>
+              setDraft({ ...draft, model: e.target.value || undefined })
+            }
+          />
+        </div>
+        <div>
+          <label>Binary / CLI</label>
+          <input
+            value={String(draft.settings[binaryKey] ?? "")}
+            onChange={(e) => setSetting(binaryKey, e.target.value)}
+          />
+        </div>
+        <div>
+          <label>Execution backend</label>
+          <select
+            value={draft.executionBackend}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                executionBackend: e.target.value as ExecutionBackend,
+              })
+            }
+          >
+            <option value="local_cli">Local CLI</option>
+            <option value="cloud_runner">Cloud runner</option>
+            <option value="none">None yet</option>
+          </select>
+        </div>
+        <div>
+          <label>Auth mode</label>
+          <select
+            value={draft.authMode}
+            onChange={(e) =>
+              setDraft({ ...draft, authMode: e.target.value as AuthMode })
+            }
+          >
+            <option value="subscription_login">Subscription login (CLI)</option>
+            <option value="api_key">API key</option>
+            <option value="admin_key">Admin / Analytics key</option>
+          </select>
+        </div>
+        <div>
+          <label>Vendor account kind</label>
+          <select
+            value={draft.usage.vendorAccountKind}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                usage: {
+                  ...draft.usage,
+                  vendorAccountKind: e.target.value as VendorAccountKind,
+                },
+              })
+            }
+          >
+            <option value="unknown">Unknown</option>
+            <option value="personal_subscription">Personal subscription</option>
+            <option value="console_org">Anthropic Console org</option>
+            <option value="api_platform">OpenAI API platform</option>
+            <option value="chatgpt_enterprise">ChatGPT Enterprise</option>
+            <option value="cursor_team">Cursor Team / Enterprise</option>
+          </select>
+        </div>
+        <div>
+          <label>Preferred usage source</label>
+          <select
+            value={draft.usage.preferredSource}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                usage: {
+                  ...draft.usage,
+                  preferredSource: e.target.value as UsagePreferredSource,
+                },
+              })
+            }
+          >
+            <option value="vendor_admin">Vendor Admin / Analytics API</option>
+            <option value="session_stream">Session stream estimates</option>
+            <option value="deep_link">Deep-link to dashboard</option>
+          </select>
+        </div>
+        <div>
+          <label>API key {hasApi ? "(stored)" : ""}</label>
+          <input
+            type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            placeholder={hasApi ? "Enter to replace" : "Optional"}
+            autoComplete="off"
+          />
+        </div>
+        <div>
+          <label>Admin / Analytics key {hasAdmin ? "(stored)" : ""}</label>
+          <input
+            type="password"
+            value={adminKey}
+            onChange={(e) => setAdminKey(e.target.value)}
+            placeholder={hasAdmin ? "Enter to replace" : "For live usage APIs"}
+            autoComplete="off"
+          />
+        </div>
+        {draft.importedFrom ? (
+          <p className="muted">
+            Imported via {draft.importedFrom.via} from {draft.importedFrom.path}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="toolbar" style={{ marginTop: 12 }}>
+        <button className="btn primary" disabled={saving} onClick={() => void save()}>
+          Save
+        </button>
+        {hasApi ? (
+          <button
+            className="btn"
+            onClick={() =>
+              void api.clearSecret(draft.id, "apiKey").then(() => {
+                setHasApi(false);
+                onSaved();
+              })
+            }
+          >
+            Clear API key
+          </button>
+        ) : null}
+        {hasAdmin ? (
+          <button
+            className="btn"
+            onClick={() =>
+              void api.clearSecret(draft.id, "adminKey").then(() => {
+                setHasAdmin(false);
+                onSaved();
+              })
+            }
+          >
+            Clear admin key
+          </button>
+        ) : null}
+        <button
+          className="btn danger"
+          onClick={() => {
+            if (confirm(`Delete “${draft.name}”?`)) {
+              void api.deleteConfiguration(draft.id).then(onDeleted);
+            }
+          }}
+        >
+          Delete
+        </button>
+      </div>
+      {message ? <p className="muted">{message}</p> : null}
+    </div>
+  );
+}

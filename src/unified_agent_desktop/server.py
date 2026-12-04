@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import __version__
+from .paths import data_root
+from .store import (
+    clear_secret,
+    complete_first_run,
+    create_blank_configuration,
+    delete_configuration,
+    load_state,
+    secret_present,
+    set_secret,
+    upsert_configuration,
+    usage_stub,
+)
+from .vendor_detect import detect_vendor_configs
+
+
+class FirstRunBody(BaseModel):
+    reuseProviderIds: list[str] = Field(default_factory=list)
+
+
+class NewConfigBody(BaseModel):
+    provider: str
+    name: str | None = None
+
+
+class SecretBody(BaseModel):
+    configurationId: str
+    kind: str
+    value: str | None = None
+
+
+def static_dir() -> Path:
+    return Path(__file__).resolve().parent / "static"
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="Unified Agent Desktop", version=__version__)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.get("/api/health")
+    def health() -> dict[str, Any]:
+        root = data_root()
+        root.mkdir(parents=True, exist_ok=True)
+        return {
+            "available": True,
+            "url": "local",
+            "version": __version__,
+            "message": "Local CLI is serving the UI and APIs.",
+            "dataDir": str(root),
+        }
+
+    @app.get("/api/vendors/detect")
+    def vendors_detect() -> list[dict[str, Any]]:
+        return detect_vendor_configs()
+
+    @app.get("/api/state")
+    def state() -> dict[str, Any]:
+        return load_state()
+
+    @app.get("/api/data-dir")
+    def data_dir_route() -> dict[str, str]:
+        root = data_root()
+        root.mkdir(parents=True, exist_ok=True)
+        return {"path": str(root)}
+
+    @app.post("/api/first-run")
+    def first_run(body: FirstRunBody) -> dict[str, Any]:
+        return complete_first_run(body.reuseProviderIds)
+
+    @app.get("/api/configurations")
+    def list_configurations() -> list[dict[str, Any]]:
+        return load_state()["configurations"]
+
+    @app.put("/api/configurations")
+    def put_configuration(config: dict[str, Any]) -> dict[str, Any]:
+        if not config.get("id") or not config.get("provider"):
+            raise HTTPException(400, "id and provider are required")
+        return upsert_configuration(config)
+
+    @app.post("/api/configurations/new")
+    def new_configuration(body: NewConfigBody) -> dict[str, Any]:
+        if body.provider not in {"claude-code", "codex", "cursor"}:
+            raise HTTPException(400, "unsupported provider")
+        config = create_blank_configuration(body.provider, body.name)
+        return upsert_configuration(config)
+
+    @app.delete("/api/configurations/{config_id}")
+    def remove_configuration(config_id: str) -> dict[str, bool]:
+        delete_configuration(config_id)
+        return {"ok": True}
+
+    @app.post("/api/secrets")
+    def write_secret_route(body: SecretBody) -> dict[str, Any]:
+        if body.kind not in {"apiKey", "adminKey"}:
+            raise HTTPException(400, "kind must be apiKey or adminKey")
+        if not body.value:
+            raise HTTPException(400, "value is required")
+        try:
+            return set_secret(body.configurationId, body.kind, body.value)
+        except KeyError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.delete("/api/secrets")
+    def delete_secret_route(body: SecretBody) -> dict[str, Any]:
+        if body.kind not in {"apiKey", "adminKey"}:
+            raise HTTPException(400, "kind must be apiKey or adminKey")
+        try:
+            return clear_secret(body.configurationId, body.kind)
+        except KeyError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.post("/api/secrets/has")
+    def has_secret_route(body: SecretBody) -> dict[str, bool]:
+        if body.kind not in {"apiKey", "adminKey"}:
+            raise HTTPException(400, "kind must be apiKey or adminKey")
+        return {"present": secret_present(body.configurationId, body.kind)}
+
+    @app.get("/api/usage/{config_id}")
+    def usage(config_id: str) -> dict[str, Any]:
+        return usage_stub(config_id)
+
+    assets = static_dir()
+    assets.mkdir(parents=True, exist_ok=True)
+    index = assets / "index.html"
+    if not index.is_file():
+        index.write_text(
+            "<!doctype html><html><body><h1>UI not built</h1>"
+            "<p>Run <code>npm install &amp;&amp; npm run build</code>, then restart "
+            "<code>uad serve</code>.</p></body></html>",
+            encoding="utf-8",
+        )
+
+    assets_dir = assets / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/")
+    def spa_root() -> FileResponse:
+        return FileResponse(assets / "index.html")
+
+    @app.get("/{full_path:path}")
+    def spa_fallback(full_path: str) -> FileResponse:
+        if full_path.startswith("api/"):
+            raise HTTPException(404, "Not found")
+        candidate = (assets / full_path).resolve()
+        try:
+            candidate.relative_to(assets.resolve())
+        except ValueError as exc:
+            raise HTTPException(404, "Not found") from exc
+        if candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(assets / "index.html")
+
+    return app

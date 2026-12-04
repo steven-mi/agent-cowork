@@ -1,0 +1,23 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+
+def data_root() -> Path:
+    override = os.environ.get("UAD_DATA_DIR", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".agent-cowork"
+
+
+def state_path() -> Path:
+    return data_root() / "state.json"
+
+
+def secrets_dir() -> Path:
+    return data_root() / "secrets"
+
+
+def home(*parts: str) -> Path:
+    return Path.home().joinpath(*parts)

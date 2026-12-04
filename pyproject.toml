@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-cowork"
+version = "0.1.0"
+description = "Local CLI that serves a browser UI and bridges Claude Code, Codex, and Cursor on your machine."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [
+  { name = "agent-cowork" },
+]
+keywords = ["claude-code", "codex", "cursor", "agent", "cli"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: User Interfaces",
+]
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.32.0",
+  "cryptography>=43.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/steven-mi/agent-cowork"
+Repository = "https://github.com/steven-mi/agent-cowork"
+Issues = "https://github.com/steven-mi/agent-cowork/issues"
+
+[project.scripts]
+uad = "unified_agent_desktop.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/unified_agent_desktop"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "src/unified_agent_desktop",
+  "web",
+  "package.json",
+  "package-lock.json",
+  "README.md",
+  "LICENSE",
+  "pyproject.toml",
+]
+
+# Static UI is part of the package directory (run `npm run build` before packaging).
