@@ -14,6 +14,8 @@ from .base import (
     run_adapter,
     stream_adapter,
 )
+from .cursor import auth_status as cursor_auth_status
+from .cursor import run_login as cursor_run_login
 
 __all__ = [
     "AdapterStatus",
@@ -21,6 +23,8 @@ __all__ = [
     "PROVIDER_RUNNERS",
     "antigravity_status",
     "build_antigravity_command",
+    "cursor_auth_status",
+    "cursor_run_login",
     "get_adapter_status",
     "resolve_antigravity_binary",
     "run_adapter",

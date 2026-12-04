@@ -1148,10 +1148,123 @@ code {
   white-space: pre-wrap;
 }
 
+.chat-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .chat-error-action {
   align-self: flex-start;
   padding: 4px 10px;
   font-size: 12px;
+}
+
+.md-body {
+  overflow-wrap: anywhere;
+}
+
+.md-body > :first-child {
+  margin-top: 0;
+}
+
+.md-body > :last-child {
+  margin-bottom: 0;
+}
+
+.md-body p {
+  margin: 0 0 0.75em;
+}
+
+.md-body p:last-child {
+  margin-bottom: 0;
+}
+
+.md-body ul,
+.md-body ol {
+  margin: 0 0 0.75em;
+  padding-left: 1.25em;
+}
+
+.md-body li + li {
+  margin-top: 0.25em;
+}
+
+.md-body code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--fill-strong);
+}
+
+.md-body pre {
+  margin: 0 0 0.85em;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: rgba(26, 31, 40, 0.05);
+  border: 0.5px solid var(--hairline);
+  overflow: auto;
+}
+
+.md-body pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.md-body a {
+  color: var(--accent-ink);
+}
+
+.md-body strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.thinking-block {
+  margin: 0 0 8px;
+  border-radius: var(--radius);
+  border: 0.5px solid var(--hairline);
+  background: rgba(26, 31, 40, 0.03);
+  padding: 6px 10px;
+}
+
+.thinking-block summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+  letter-spacing: -0.01em;
+  user-select: none;
+}
+
+.thinking-body {
+  margin: 8px 0 2px;
+  padding: 0;
+  white-space: pre-wrap;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  max-height: 220px;
+  overflow: auto;
+}
+
+.settings-auth-note {
+  display: block;
+  margin-top: 8px;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  color: var(--ink-soft);
+}
+
+.settings-auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .bubble.user {
@@ -1230,7 +1343,6 @@ code {
 }
 
 .stream-draft {
-  white-space: pre-wrap;
   color: var(--ink);
 }
 

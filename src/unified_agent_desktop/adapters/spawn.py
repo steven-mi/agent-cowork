@@ -290,6 +290,15 @@ def extract_text_payload(raw: str) -> str:
         return ""
     if not (text.startswith("{") or text.startswith("[")):
         return text
+    # Concatenated / NDJSON stream transcripts (Antigravity, Claude, …).
+    try:
+        from .stream import extract_final_text_from_stream
+
+        streamed = extract_final_text_from_stream(text)
+        if streamed:
+            return streamed
+    except Exception:  # noqa: BLE001 — fall through to single-envelope parse
+        pass
     try:
         payload = json.loads(text)
     except json.JSONDecodeError:
@@ -311,13 +320,17 @@ def extract_text_payload(raw: str) -> str:
             if isinstance(value, str) and value.strip():
                 return value.strip()
             if isinstance(value, dict):
-                nested = value.get("content") or value.get("text")
+                nested = (
+                    value.get("response")
+                    or value.get("content")
+                    or value.get("text")
+                )
                 if isinstance(nested, str) and nested.strip():
                     return nested.strip()
         # Cursor JSON often nests under `result`.
         result = payload.get("result")
         if isinstance(result, dict):
-            for key in ("text", "content", "message"):
+            for key in ("response", "text", "content", "message"):
                 value = result.get(key)
                 if isinstance(value, str) and value.strip():
                     return value.strip()

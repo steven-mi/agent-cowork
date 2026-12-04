@@ -171,6 +171,156 @@ def _cursor_env(config: dict[str, Any] | None) -> dict[str, str] | None:
     return {"CURSOR_API_KEY": key}
 
 
+def _auth_binary(config: dict[str, Any] | None = None) -> str | None:
+    return resolve_binary_for(config)
+
+
+def _parse_auth_status(text: str) -> bool:
+    lower = (text or "").lower()
+    if not lower.strip():
+        return False
+    if any(
+        needle in lower
+        for needle in (
+            "not authenticated",
+            "authentication required",
+            "please log in",
+            "run agent login",
+            "logged out",
+        )
+    ):
+        return False
+    if any(
+        needle in lower
+        for needle in (
+            "authenticated",
+            "logged in",
+            "signed in",
+            "email",
+            "@",
+        )
+    ):
+        return True
+    return False
+
+
+def auth_status(config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Run ``agent status`` / ``whoami`` to report Cursor CLI authentication."""
+    binary = _auth_binary(config)
+    if not binary:
+        return {
+            "ok": False,
+            "authenticated": False,
+            "provider": "cursor",
+            "command": ["agent", "status"],
+            "message": (
+                "cursor-agent/agent not on PATH. Install the Cursor CLI first, "
+                "or set settings.agentPath."
+            ),
+            "stdout": "",
+            "stderr": "",
+        }
+    cmd = [binary, "status"]
+    result = run_command(
+        cmd,
+        cwd=resolve_run_cwd(config),
+        timeout=20.0,
+        env=_cursor_env(config),
+    )
+    combined = f"{result.get('stdout') or ''}\n{result.get('stderr') or ''}".strip()
+    # Some builds use `whoami` instead of / alongside `status`.
+    if result.get("returncode") not in (0, None) and "unknown" in combined.lower():
+        cmd = [binary, "whoami"]
+        result = run_command(
+            cmd,
+            cwd=resolve_run_cwd(config),
+            timeout=20.0,
+            env=_cursor_env(config),
+        )
+        combined = f"{result.get('stdout') or ''}\n{result.get('stderr') or ''}".strip()
+    authenticated = bool(result.get("ok")) and _parse_auth_status(combined)
+    if not authenticated and result.get("returncode") == 0:
+        authenticated = _parse_auth_status(combined)
+    message = combined or (
+        "Authenticated." if authenticated else "Not authenticated — run Log in."
+    )
+    return {
+        "ok": True,
+        "authenticated": authenticated,
+        "provider": "cursor",
+        "command": cmd,
+        "message": message[:800],
+        "stdout": result.get("stdout") or "",
+        "stderr": result.get("stderr") or "",
+        "returncode": result.get("returncode"),
+        "binary": binary,
+    }
+
+
+def run_login(
+    config: dict[str, Any] | None = None,
+    *,
+    timeout: float | None = 300.0,
+) -> dict[str, Any]:
+    """Run ``agent login`` so the browser auth flow can complete on this Mac.
+
+    Opens the system browser (Cursor CLI default). Complete sign-in there;
+    this call waits until the CLI exits or times out.
+    """
+    binary = _auth_binary(config)
+    if not binary:
+        return {
+            "ok": False,
+            "authenticated": False,
+            "provider": "cursor",
+            "command": ["agent", "login"],
+            "error": (
+                "cursor-agent/agent not on PATH. Install the Cursor CLI first, "
+                "or set settings.agentPath."
+            ),
+            "message": "Cursor CLI not found.",
+            "stdout": "",
+            "stderr": "",
+        }
+    cmd = [binary, "login"]
+    # Do not set NO_OPEN_BROWSER — we want the local browser to open.
+    result = run_command(cmd, cwd=resolve_run_cwd(config), timeout=timeout)
+    combined = f"{result.get('stdout') or ''}\n{result.get('stderr') or ''}".strip()
+    status = auth_status(config)
+    authenticated = bool(status.get("authenticated"))
+    ok = bool(result.get("ok")) or authenticated
+    if authenticated:
+        message = status.get("message") or "Logged in."
+        error = None
+    elif result.get("error") == "timed out":
+        message = (
+            "Login is still waiting. Finish signing in in the browser, then "
+            "click Check status."
+        )
+        error = message
+        ok = False
+    else:
+        message = combined or (
+            "Login did not finish. Click Log in again, or set CURSOR_API_KEY / "
+            "API key below."
+        )
+        error = message
+        ok = False
+    return {
+        "ok": ok,
+        "authenticated": authenticated,
+        "provider": "cursor",
+        "command": cmd,
+        "message": str(message)[:800],
+        "error": error,
+        "stdout": result.get("stdout") or "",
+        "stderr": result.get("stderr") or "",
+        "returncode": result.get("returncode"),
+        "binary": binary,
+        "status": status,
+    }
+
+
 def run_oneshot(
     prompt: str,
     *,

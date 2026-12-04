@@ -20,7 +20,7 @@ from .spawn import (
     run_command,
     run_command_streaming,
 )
-from .stream import parse_stream_line
+from .stream import extract_final_text_from_stream, parse_stream_line
 
 AdapterStatus = dict[str, Any]
 AdapterRunner = Callable[..., dict[str, Any]]
@@ -227,13 +227,19 @@ def stream_adapter(
                                 "replace": False,
                                 "provider": provider,
                             }
+                    elif parsed.get("type") == "thinking":
+                        yield {**parsed, "provider": provider}
                     elif parsed.get("type") == "status":
                         yield {**parsed, "provider": provider}
             elif event.get("type") == "exit":
                 raw = "".join(stdout_buf) or str(event.get("stdout") or "")
                 final_text = assembled.strip()
                 if not final_text or (not replaced and not assembled):
-                    final_text = extract_text_payload(raw) or final_text
+                    final_text = (
+                        extract_final_text_from_stream(raw)
+                        or extract_text_payload(raw)
+                        or final_text
+                    )
                 if not final_text:
                     final_text = extract_text_payload(str(event.get("text") or ""))
                 ok = bool(event.get("returncode") == 0) and bool(final_text)

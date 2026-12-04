@@ -3,7 +3,26 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from typing import Any
+
+
+def iter_json_values(text: str) -> Iterator[Any]:
+    """Yield JSON values from a string that may contain concatenated objects."""
+    decoder = json.JSONDecoder()
+    idx = 0
+    n = len(text or "")
+    while idx < n:
+        while idx < n and text[idx].isspace():
+            idx += 1
+        if idx >= n:
+            break
+        try:
+            obj, end = decoder.raw_decode(text, idx)
+        except json.JSONDecodeError:
+            break
+        yield obj
+        idx = end
 
 
 def _text_from_content(content: Any) -> str:
@@ -21,6 +40,20 @@ def _text_from_content(content: Any) -> str:
                         parts.append(text)
                 elif isinstance(item.get("text"), str):
                     parts.append(item["text"])
+        return "".join(parts)
+    return ""
+
+
+def _thinking_from_content(content: Any) -> str:
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("type") or "").lower() in {"thinking", "reasoning", "thought"}:
+                text = item.get("thinking") or item.get("text") or item.get("content")
+                if isinstance(text, str) and text:
+                    parts.append(text)
         return "".join(parts)
     return ""
 
@@ -50,48 +83,77 @@ def parse_stream_line(line: str) -> list[dict[str, Any]]:
             return [{"type": "status", "phase": phase, "detail": text[:240]}]
         return []
 
-    try:
-        payload = json.loads(text)
-    except json.JSONDecodeError:
-        return []
-
-    if isinstance(payload, list):
-        events: list[dict[str, Any]] = []
-        for item in payload:
-            if isinstance(item, dict):
-                events.extend(parse_stream_payload(item))
+    events: list[dict[str, Any]] = []
+    parsed_any = False
+    for payload in iter_json_values(text):
+        parsed_any = True
+        if isinstance(payload, list):
+            for item in payload:
+                if isinstance(item, dict):
+                    events.extend(parse_stream_payload(item))
+        elif isinstance(payload, dict):
+            events.extend(parse_stream_payload(payload))
+    if parsed_any:
         return events
-    if isinstance(payload, dict):
-        return parse_stream_payload(payload)
     return []
 
 
 def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
+
+    # Claude Code wraps Anthropic SSE as {"type":"stream_event","event":{...}}.
     kind = str(
         payload.get("type")
         or payload.get("event")
         or payload.get("kind")
         or ""
     ).lower()
+    if kind == "stream_event" and isinstance(payload.get("event"), dict):
+        return parse_stream_payload(payload["event"])
+
+    # Antigravity headless: {"event":"step_update","step_update":{...}}
+    event_name = str(payload.get("event") or "").lower()
+    if event_name == "init":
+        init = payload.get("init") if isinstance(payload.get("init"), dict) else {}
+        model = str(init.get("model") or "").strip()
+        detail = f"Starting {model}…" if model else "Starting Antigravity…"
+        return [{"type": "status", "phase": "starting", "detail": detail}]
+    if event_name == "step_update" and isinstance(payload.get("step_update"), dict):
+        step = payload["step_update"]
+        step_type = str(step.get("step_type") or "").lower()
+        state = str(step.get("state") or "").upper()
+        text_delta = step.get("text_delta")
+        if isinstance(text_delta, str) and text_delta:
+            if any(tok in step_type for tok in ("thinking", "reason", "thought")):
+                events.append({"type": "thinking", "text": text_delta})
+            else:
+                events.append({"type": "delta", "text": text_delta})
+        elif state == "ACTIVE":
+            phase = "tool" if "tool" in step_type else "thinking"
+            label = step_type.replace("_", " ").strip() or "Working…"
+            events.append({"type": "status", "phase": phase, "detail": label[:240]})
+        return events
+    if event_name == "result" and isinstance(payload.get("result"), dict):
+        result = payload["result"]
+        response = result.get("response") or result.get("text") or result.get("content")
+        if isinstance(response, str) and response.strip():
+            events.append(
+                {"type": "delta", "text": response.strip(), "replace": True}
+            )
+        return events
 
     # Cursor / Claude-style content deltas
     delta = payload.get("delta")
     if isinstance(delta, dict):
-        dtext = delta.get("text") or delta.get("content")
-        if isinstance(dtext, str) and dtext:
-            events.append({"type": "delta", "text": dtext})
         dtype = str(delta.get("type") or "").lower()
         if "thinking" in dtype:
-            events.append(
-                {
-                    "type": "status",
-                    "phase": "thinking",
-                    "detail": str(delta.get("thinking") or delta.get("text") or "Thinking…")[
-                        :240
-                    ],
-                }
-            )
+            thinking = delta.get("thinking") or delta.get("text")
+            if isinstance(thinking, str) and thinking:
+                events.append({"type": "thinking", "text": thinking})
+        else:
+            dtext = delta.get("text") or delta.get("content")
+            if isinstance(dtext, str) and dtext:
+                events.append({"type": "delta", "text": dtext})
     elif isinstance(delta, str) and delta:
         events.append({"type": "delta", "text": delta})
 
@@ -101,9 +163,21 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
 
     if kind in {"content_block_delta", "assistant_delta", "message_delta", "text_delta"}:
         pass  # handled via delta above
+    elif kind in {"content_block_start"}:
+        block = payload.get("content_block") or payload.get("contentBlock") or {}
+        if isinstance(block, dict) and str(block.get("type") or "").lower() in {
+            "thinking",
+            "reasoning",
+        }:
+            events.append(
+                {"type": "status", "phase": "thinking", "detail": "Thinking…"}
+            )
     elif kind in {"assistant", "message", "agent_message", "response"}:
         message = payload.get("message") if isinstance(payload.get("message"), dict) else payload
         content = message.get("content") if isinstance(message, dict) else None
+        thinking = _thinking_from_content(content)
+        if thinking:
+            events.append({"type": "thinking", "text": thinking, "replace": True})
         text = _text_from_content(content) or (
             str(message.get("text") or "") if isinstance(message, dict) else ""
         )
@@ -115,7 +189,8 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             events.append({"type": "delta", "text": result.strip(), "replace": True})
         elif isinstance(result, dict):
             text = (
-                result.get("text")
+                result.get("response")
+                or result.get("text")
                 or result.get("content")
                 or result.get("result")
                 or ""
@@ -129,9 +204,12 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             or payload.get("content")
             or "Thinking…"
         )
-        events.append(
-            {"type": "status", "phase": "thinking", "detail": str(detail)[:240]}
-        )
+        if isinstance(detail, str) and detail and detail != "Thinking…":
+            events.append({"type": "thinking", "text": detail})
+        else:
+            events.append(
+                {"type": "status", "phase": "thinking", "detail": str(detail)[:240]}
+            )
     elif "tool" in kind or kind in {"tool_use", "tool_call", "function_call"}:
         tool_use = payload.get("toolUse")
         tool_name = (
@@ -161,9 +239,38 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 events.append({"type": "delta", "text": value})
                 break
             if isinstance(value, dict):
-                nested = value.get("text") or value.get("content")
+                nested = value.get("text") or value.get("content") or value.get("response")
                 if isinstance(nested, str) and nested.strip():
                     events.append({"type": "delta", "text": nested})
                     break
 
     return events
+
+
+def extract_final_text_from_stream(raw: str) -> str:
+    """Best-effort final assistant text from a full stream-json transcript."""
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    # Prefer Antigravity / Claude final envelopes when present.
+    last_replace = ""
+    assembled = ""
+    for payload in iter_json_values(text):
+        if not isinstance(payload, dict):
+            continue
+        for event in parse_stream_payload(payload):
+            if event.get("type") != "delta":
+                continue
+            chunk = str(event.get("text") or "")
+            if not chunk:
+                continue
+            if event.get("replace"):
+                last_replace = chunk
+                assembled = chunk
+            else:
+                assembled += chunk
+    if last_replace:
+        return last_replace.strip()
+    if assembled.strip():
+        return assembled.strip()
+    return ""
