@@ -12,9 +12,13 @@ A CLI (`uad` / `agent-cowork`) that serves a browser UI for **Claude Code**, **O
 
 One desk for every harness — switch for price and power without leaving the thread.
 
-![Agent Cowork — one desk for every harness](docs/demo.gif)
+<p align="center">
+  <a href="docs/demo.mp4">
+    <img src="docs/demo.gif" alt="Agent Cowork — one desk for every harness" width="720" />
+  </a>
+</p>
 
-[Full demo (MP4)](docs/demo.mp4)
+<p align="center"><a href="docs/demo.mp4">Full demo (MP4)</a></p>
 
 ## Recommended setup
 
