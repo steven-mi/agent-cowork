@@ -52,12 +52,9 @@ export function FirstRun({ onDone }: Props) {
   if (hits === null) {
     return (
       <div className="first-run">
-        <div className="first-run-card">
-          <div className="brand">Unified Agent Desktop</div>
-          <h1>Scanning this machine…</h1>
-          <p className="lede">
-            Local CLI is detecting Claude Code, Codex, and Cursor configs.
-          </p>
+        <div className="first-run-inner">
+          <h1 className="brand-mark">Agent Cowork</h1>
+          <p className="lede">Looking for Claude Code, Codex, and Cursor on this machine…</p>
         </div>
       </div>
     );
@@ -65,30 +62,29 @@ export function FirstRun({ onDone }: Props) {
 
   return (
     <div className="first-run">
-      <div className="first-run-card">
-        <div className="brand">Unified Agent Desktop</div>
-        <h1>First-time setup</h1>
+      <div className="first-run-inner">
+        <h1 className="brand-mark">Agent Cowork</h1>
         <p className="lede">
-          The <strong>local CLI</strong> found configs on this machine (or not).
-          Choose what to reuse into app-local profiles. Nothing is synced in the
-          background — vendor files stay untouched.
+          One calm place for your coding agents. Reuse configs already on this
+          machine, or start fresh with app-local profiles. Nothing syncs in the
+          background.
         </p>
 
-        {hits.length === 0 ? (
-          <div className="detect-card">
-            <div />
-            <div>
-              <strong>No vendor configs found</strong>
-              <p className="muted">
-                Continuing with app-local configs under{" "}
-                <span className="paths">{dataDir || "~/.agent-cowork"}</span>.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="detect-list">
-            {hits.map((hit) => (
-              <label key={hit.provider} className="detect-card">
+        <div className="detect-block">
+          {hits.length === 0 ? (
+            <p className="muted">
+              No vendor configs found. We’ll use app-local storage
+              {dataDir ? (
+                <>
+                  {" "}
+                  under <span className="paths">{dataDir}</span>
+                </>
+              ) : null}
+              .
+            </p>
+          ) : (
+            hits.map((hit) => (
+              <label key={hit.provider} className="detect-row">
                 <input
                   type="checkbox"
                   checked={Boolean(selected[hit.provider])}
@@ -101,13 +97,15 @@ export function FirstRun({ onDone }: Props) {
                 />
                 <div>
                   <strong>{hit.label}</strong>
-                  <p className="muted">{hit.summary}</p>
+                  <p className="muted" style={{ margin: "4px 0 0" }}>
+                    {hit.summary}
+                  </p>
                   <div className="paths">{hit.paths.join(" · ")}</div>
                 </div>
               </label>
-            ))}
-          </div>
-        )}
+            ))
+          )}
+        </div>
 
         {error ? (
           <p className="muted" style={{ color: "var(--danger)" }}>
@@ -125,8 +123,12 @@ export function FirstRun({ onDone }: Props) {
               Reuse selected
             </button>
           ) : null}
-          <button className="btn" disabled={busy} onClick={() => void finish(false)}>
-            {hits.length > 0 ? "Skip — app-local only" : "Continue with app-local"}
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() => void finish(false)}
+          >
+            {hits.length > 0 ? "Skip — app-local only" : "Continue"}
           </button>
         </div>
       </div>

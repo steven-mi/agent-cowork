@@ -141,8 +141,10 @@ def create_app() -> FastAPI:
     if not index.is_file():
         index.write_text(
             "<!doctype html><html><body><h1>UI not built</h1>"
-            "<p>Run <code>npm install &amp;&amp; npm run build</code>, then restart "
-            "<code>uad serve</code>.</p></body></html>",
+            "<p>From the repo: <code>uv run uad serve --build</code> "
+            "(or <code>npm run build</code>), then restart.</p>"
+            "<p>For hot reload during development: <code>uv run uad dev</code>.</p>"
+            "</body></html>",
             encoding="utf-8",
         )
 

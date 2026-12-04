@@ -1,45 +1,61 @@
-import type { AgentConfiguration } from "../../../shared/types";
+import type { AgentConfiguration, UsageSnapshot } from "../../../shared/types";
 import { PROVIDER_LABELS } from "../../../shared/types";
 
 interface Props {
   config: AgentConfiguration | null;
+  usage: UsageSnapshot | null;
 }
 
-export function ChatShell({ config }: Props) {
+export function ChatShell({ config, usage }: Props) {
   return (
-    <main className="panel chat-shell">
-      <div className="panel-header">
-        <h2>
-          {config ? `Chat · ${PROVIDER_LABELS[config.provider]}` : "Chat"}
-        </h2>
-        <p>
-          UI chrome only — harness sessions will be spawned by the local CLI.
-          Pick which adapter to wire first later.
-        </p>
+    <main className="chat-shell">
+      <div className="chat-top">
+        <div>
+          <h2>
+            {config ? config.name : "New session"}
+          </h2>
+          <p className="support">
+            {config
+              ? `${PROVIDER_LABELS[config.provider]} · adapter not wired yet`
+              : "Choose a session, or create one from the sidebar."}
+          </p>
+        </div>
+        <div className="budget-quiet">
+          <div className="label">Usage</div>
+          <div className="value">—</div>
+          <p className="hint">
+            {usage?.message ??
+              (config
+                ? "Budget stays quiet until Admin APIs or session metrics plug in."
+                : "Select a session to see budget context.")}
+          </p>
+        </div>
       </div>
+
       <div className="chat-transcript">
         <div className="bubble system">
           {config ? (
             <>
-              Session placeholder for <strong>{config.name}</strong>. Backend:{" "}
-              <code>{config.executionBackend}</code>.
+              Ready for <strong>{config.name}</strong>. The local CLI will spawn
+              the harness when an adapter is connected (
+              <code>{config.executionBackend}</code>).
             </>
           ) : (
-            <>Select or create a configuration to prepare a session.</>
+            <>Pick a configuration to start a calm working session.</>
           )}
         </div>
         <div className="bubble system">
-          This page is served by the <strong>local CLI</strong>. Planned
-          runtimes: Claude Code Agent SDK / <code>claude -p</code>, Codex SDK /{" "}
-          <code>codex exec</code>, Cursor <code>agent -p</code>.
+          Planned runtimes stay on your machine: Claude Code, Codex, or Cursor
+          agent — served by <code>uad</code>, not the browser alone.
         </div>
       </div>
+
       <div className="chat-composer">
         <textarea
           placeholder={
             config
-              ? "Composer ready — chat adapter not wired yet"
-              : "Select a configuration first"
+              ? "Message your agent… (send disabled until an adapter is wired)"
+              : "Select a session first"
           }
           disabled
         />

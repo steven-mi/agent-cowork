@@ -27,59 +27,50 @@ export function ConfigSidebar({
   }
 
   return (
-    <aside className="panel">
-      <div className="panel-header">
-        <div className="brand">Agent Cowork</div>
-        <h1>Configurations</h1>
-        <p>Local CLI · Claude Code · Codex · Cursor</p>
+    <aside className="sidebar">
+      <div className="sidebar-top">
+        <h1 className="sidebar-brand">Agent Cowork</h1>
+        <p className="sidebar-note">Sessions on this machine</p>
       </div>
-      <div className="panel-body">
-        <div className="bridge-card">
-          <div className="label">Local CLI</div>
-          <span className="badge ok">serving UI + APIs</span>
-          {dataDir ? (
-            <p className="hint paths" style={{ marginTop: 8 }}>
-              {dataDir}
-            </p>
-          ) : null}
-        </div>
 
-        <div className="toolbar">
-          <button className="btn" onClick={() => void create("claude-code")}>
-            + Claude
-          </button>
-          <button className="btn" onClick={() => void create("codex")}>
-            + Codex
-          </button>
-          <button className="btn" onClick={() => void create("cursor")}>
-            + Cursor
-          </button>
-        </div>
+      <div className="sidebar-actions">
+        <button className="btn ghost" onClick={() => void create("claude-code")}>
+          Claude
+        </button>
+        <button className="btn ghost" onClick={() => void create("codex")}>
+          Codex
+        </button>
+        <button className="btn ghost" onClick={() => void create("cursor")}>
+          Cursor
+        </button>
+      </div>
 
+      <div className="session-list">
         {configs.length === 0 ? (
-          <p className="empty">No configurations yet. Create one above.</p>
+          <p className="empty">No sessions yet. Add a provider above.</p>
         ) : (
-          <div className="config-list">
-            {configs.map((c) => (
-              <button
-                key={c.id}
-                className={`config-item ${selectedId === c.id ? "active" : ""}`}
-                onClick={() => onSelect(c.id)}
-                onDoubleClick={() => onEdit(c.id)}
-              >
-                <div className="name">{c.name}</div>
-                <div className="meta">
-                  {PROVIDER_LABELS[c.provider]} · {c.executionBackend}
-                  {c.importedFrom ? " · imported" : ""}
-                </div>
-              </button>
-            ))}
-          </div>
+          configs.map((c) => (
+            <button
+              key={c.id}
+              className={`session-item ${selectedId === c.id ? "active" : ""}`}
+              onClick={() => onSelect(c.id)}
+              onDoubleClick={() => onEdit(c.id)}
+            >
+              <div className="name">{c.name}</div>
+              <div className="meta">{PROVIDER_LABELS[c.provider]}</div>
+            </button>
+          ))
         )}
+      </div>
 
-        <p className="muted" style={{ marginTop: 16 }}>
-          Double-click to edit. State lives on disk via the CLI.
-        </p>
+      <div className="sidebar-foot">
+        Double-click to edit
+        {dataDir ? (
+          <>
+            <br />
+            {dataDir}
+          </>
+        ) : null}
       </div>
     </aside>
   );

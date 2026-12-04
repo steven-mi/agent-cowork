@@ -5,7 +5,11 @@ import { ConfigEditor } from "./components/ConfigEditor";
 import { ConfigSidebar } from "./components/ConfigSidebar";
 import { FirstRun } from "./components/FirstRun";
 import { api } from "./lib/api";
-import type { AgentConfiguration, AppState } from "../../shared/types";
+import type {
+  AgentConfiguration,
+  AppState,
+  UsageSnapshot,
+} from "../../shared/types";
 
 export default function App() {
   const [state, setState] = useState<AppState | null>(null);
@@ -13,6 +17,7 @@ export default function App() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [dataDir, setDataDir] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
+  const [usage, setUsage] = useState<UsageSnapshot | null>(null);
 
   const refresh = useCallback(async () => {
     const [next, dir] = await Promise.all([api.getState(), api.dataDir()]);
@@ -43,13 +48,11 @@ export default function App() {
   if (error) {
     return (
       <div className="first-run">
-        <div className="first-run-card">
-          <h1>Can’t reach local CLI API</h1>
-          <p className="lede">{error}</p>
-          <p className="muted">
-            Start the CLI (`npm run dev` or `npm start`) so the UI can load
-            /api/*.
-          </p>
+        <div className="first-run-inner">
+          <h1 className="brand-mark">Agent Cowork</h1>
+          <p className="lede">Can’t reach the local CLI API.</p>
+          <p className="muted">{error}</p>
+          <p className="muted">Start with `uad serve`, then reload.</p>
         </div>
       </div>
     );
@@ -58,9 +61,9 @@ export default function App() {
   if (!state) {
     return (
       <div className="first-run">
-        <div className="first-run-card">
-          <div className="brand">Unified Agent Desktop</div>
-          <h1>Starting…</h1>
+        <div className="first-run-inner">
+          <h1 className="brand-mark">Agent Cowork</h1>
+          <p className="lede">Starting…</p>
         </div>
       </div>
     );
@@ -82,7 +85,7 @@ export default function App() {
         }}
         onEdit={setEditingId}
       />
-      <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <div className="main-column">
         {editing ? (
           <ConfigEditor
             config={editing}
@@ -94,11 +97,9 @@ export default function App() {
             onClose={() => setEditingId(null)}
           />
         ) : null}
-        <div style={{ flex: 1, minHeight: 0 }}>
-          <ChatShell config={selected} />
-        </div>
+        <ChatShell config={selected} usage={usage} />
+        <BudgetPanel config={selected} onUsage={setUsage} />
       </div>
-      <BudgetPanel config={selected} />
     </div>
   );
 }

@@ -6,32 +6,53 @@ Not Electron. Not a remote-only web app for v1.
 
 ## Package name
 
-**PyPI:** `agent-cowork`  \n**Import module:** `unified_agent_desktop`  
-**Console script:** `uad`  
-**Python module:** `unified_agent_desktop`
+| | |
+| --- | --- |
+| **PyPI** | `agent-cowork` |
+| **Import** | `unified_agent_desktop` |
+| **Console scripts** | `uad`, `agent-cowork` |
 
-## Quick start (from source)
+## Quick start (uv)
+
+Requires [uv](https://docs.astral.sh/uv/) and Node.js (for the React UI).
 
 ```bash
-cd /agent/unified-agent-desktop   # or your clone path
-npm install
-npm run build                     # React UI → src/unified_agent_desktop/static
-python3 -m venv .venv
+git clone https://github.com/steven-mi/agent-cowork.git
+cd agent-cowork
+uv sync                         # create .venv + install the package
+```
+
+### Development (hot reload)
+
+One command starts the FastAPI backend and the Vite UI (proxies `/api`):
+
+```bash
+uv run uad dev                  # UI http://127.0.0.1:5173  ·  API :8787
+```
+
+Useful flags: `--port`, `--ui-port`, `--no-open`.
+
+### Production (packaged static UI)
+
+Builds the frontend if needed, then serves API + static assets:
+
+```bash
+uv run uad serve                # http://127.0.0.1:8787
+# aliases:
+uv run uad prod
+uv run uad serve --build        # force npm install + npm run build first
+```
+
+After `uv sync`, the console script is also on the venv PATH:
+
+```bash
 source .venv/bin/activate
-pip install -e .
-uad serve                         # http://127.0.0.1:8787
+uad dev
+uad serve
 ```
 
-Dev UI with hot reload (API still from Python CLI):
-
-```bash
-# terminal 1
-uad serve --no-open --port 8787
-# terminal 2
-npm run dev                       # http://127.0.0.1:5173 proxies /api → :8787
-```
-
-Data & encrypted secrets: `~/.agent-cowork/` (override with `UAD_DATA_DIR`).
+Data & encrypted secrets: `~/.agent-cowork/` (override with `UAD_DATA_DIR`).  
+If the checkout is not discoverable automatically, set `UAD_REPO_ROOT` to the repo path.
 
 ## What works now
 
@@ -44,50 +65,25 @@ Data & encrypted secrets: `~/.agent-cowork/` (override with `UAD_DATA_DIR`).
 ## Architecture
 
 ```
-uad serve  →  FastAPI (local APIs + static UI)
+uad dev    →  Vite (hot reload) + FastAPI API
+uad serve  →  FastAPI (local APIs + packaged static UI)
                 ├── detect Claude Code / Codex / Cursor paths
                 ├── app-local configs + secrets
                 └── later: spawn harness CLIs / stream chat
 ```
 
-## Build the Python package (no upload)
+## Build / publish the Python package
 
 ```bash
-npm install && npm run build
-pip install build twine
-python -m build                   # creates dist/*.whl and dist/*.tar.gz
-twine check dist/*
+uv sync
+uv run uad serve --build        # ensure static UI is in the wheel tree
+uv build                        # dist/*.whl and dist/*.tar.gz
+uv publish --publish-url https://test.pypi.org/legacy/   # TestPyPI
+uv publish                                                   # PyPI (needs token)
 ```
 
-### Publish to PyPI (when you have credentials)
-
-Do **not** commit `.pypirc` or tokens.
-
-```bash
-# Test PyPI first (recommended)
-twine upload --repository testpypi dist/*
-
-# Production PyPI
-twine upload dist/*
-```
-
-With `uv` (if installed):
-
-```bash
-uv build
-uv publish --publish-url https://test.pypi.org/legacy/   # test
-uv publish                                               # prod (needs token)
-```
-
-Create an API token at https://pypi.org/manage/account/token/ (or TestPyPI).  
-Use username `__token__` and the token as the password.
-
-## Git remote
-
-```bash
-git remote add origin https://github.com/steven-mi/agent-cowork.git
-git push -u origin main
-```
+Do **not** commit `.pypirc` or tokens. Create an API token at  
+https://pypi.org/manage/account/token/ (or TestPyPI). Use username `__token__`.
 
 ## License
 
