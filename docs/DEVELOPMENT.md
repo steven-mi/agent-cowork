@@ -147,7 +147,7 @@ Useful entry points:
 
 Harnesses are plugins behind `agent_cowork.adapters.protocol.Harness`. To add one:
 
-1. **Metadata** — add an entry to [`shared/harness-registry.json`](../shared/harness-registry.json) (`order`, optional `core`, and a `harnesses.<id>` block: label, CLI names, capabilities, setup instructions, default settings, model/mode CLI meta, modes). Copy the same file to `agent_cowork/adapters/harness-registry.json` (packaged for wheels; a contract test asserts they match).
+1. **Metadata** — add an entry to [`shared/harness-registry.json`](../shared/harness-registry.json) (`order`, optional `core`, and a `harnesses.<id>` block: label, CLI names, capabilities, setup instructions, default settings, model/mode CLI meta, modes). That file is the single source of truth for backend + UI; hatch force-includes it into wheels at `agent_cowork/adapters/harness-registry.json` (do not commit a package-tree copy).
 2. **Adapter module** — create `agent_cowork/adapters/<name>.py` with CLI helpers (`status`, `build_command`, `run_oneshot`, …) and a `Harness` subclass that delegates to them. Implement only what the existing harnesses use (discovery, models, modes, turn/stream, optional `stream_env` / `format_error`).
 3. **Register** — import and `register(YourHarness())` inside `_ensure_booted()` in `agent_cowork/adapters/registry.py`.
 4. **Fallback models** — add an offline catalog key in `agent_cowork/models.py` `HARNESS_MODELS` (and the matching list in `shared/types.ts` until that catalog is also registry-driven).
