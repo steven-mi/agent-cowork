@@ -33,3 +33,26 @@ def test_claude_thinking_and_text_deltas() -> None:
         '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}}'
     )
     assert text == [{"type": "delta", "text": "Hi"}]
+
+
+def test_claude_result_emits_usage() -> None:
+    events = parse_stream_line(
+        '{"type":"result","subtype":"success","result":"ok",'
+        '"usage":{"input_tokens":11,"output_tokens":22,'
+        '"cache_read_input_tokens":4},"total_cost_usd":0.003}'
+    )
+    usage = [e for e in events if e.get("type") == "usage"]
+    assert len(usage) == 1
+    assert usage[0]["tokensIn"] == 15
+    assert usage[0]["tokensOut"] == 22
+    assert usage[0]["spent"] == 0.003
+
+
+def test_antigravity_result_usage() -> None:
+    events = parse_stream_line(
+        '{"event":"result","result":{"status":"SUCCESS","response":"Hi",'
+        '"usage":{"input_tokens":3,"output_tokens":7}}}'
+    )
+    usage = [e for e in events if e.get("type") == "usage"]
+    assert usage and usage[0]["tokensIn"] == 3 and usage[0]["tokensOut"] == 7
+

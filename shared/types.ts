@@ -263,6 +263,68 @@ export interface HarnessBudgetSummary {
   rows: HarnessBudgetRow[];
 }
 
+export type UsageAnalyticsWindow = "cycle" | "7d" | "30d";
+
+/** One day in a trend series (host-local date). */
+export interface UsageDayBucket {
+  date: string;
+  tokensIn?: number;
+  tokensOut?: number;
+  spent?: number;
+  currency?: string;
+  byProvider?: Partial<
+    Record<
+      ProviderKind,
+      {
+        tokensIn?: number;
+        tokensOut?: number;
+        spent?: number;
+        currency?: string;
+      }
+    >
+  >;
+}
+
+export interface UsageAnalyticsRow extends HarnessBudgetRow {
+  spent?: number;
+  tokensIn?: number;
+  tokensOut?: number;
+  currency?: string;
+  confidence: UsageSnapshot["confidence"];
+  resetAt?: string;
+  deepLinkUrl?: string;
+  message: string;
+}
+
+export interface UsageAnalyticsOverview {
+  asOf: string;
+  window: UsageAnalyticsWindow;
+  rows: UsageAnalyticsRow[];
+  series: UsageDayBucket[];
+}
+
+export interface UsageAnalyticsDetail {
+  provider: ProviderKind;
+  snapshot: UsageSnapshot;
+  window: UsageAnalyticsWindow;
+  series: UsageDayBucket[];
+  sessions: Array<{
+    sessionId: string;
+    title: string;
+    updatedAt: string;
+    sessionPercent?: number;
+    sessionSpent?: number;
+    tokensIn?: number;
+    tokensOut?: number;
+  }>;
+  deepLinkUrl?: string;
+  capabilities: {
+    officialReadable: boolean;
+    sessionReadable: boolean;
+    deepLinkOnly: boolean;
+  };
+}
+
 /** Settings overview row — one entry per supported harness. */
 export interface HarnessOverviewRow {
   provider: ProviderKind;
@@ -327,6 +389,11 @@ export interface ChatMessage {
   createdAt: string;
   provider?: ProviderKind | string | null;
   kind?: ChatMessageKind | string;
+  /** Per-turn token totals from stream adapters when present. */
+  tokensIn?: number;
+  tokensOut?: number;
+  spent?: number;
+  currency?: string;
 }
 
 export interface ChatSession {

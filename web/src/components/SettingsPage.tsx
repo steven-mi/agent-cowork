@@ -25,6 +25,8 @@ interface Props {
   onStateRefresh: () => void;
   /** Done — leave Settings entirely (restore prior chat route). */
   onClose: () => void;
+  /** Open Settings → Usage analytics. */
+  onOpenUsage?: () => void;
 }
 
 export function SettingsPage({
@@ -39,6 +41,7 @@ export function SettingsPage({
   onDeleted,
   onStateRefresh,
   onClose,
+  onOpenUsage,
 }: Props) {
   const [harnesses, setHarnesses] = useState<HarnessOverviewRow[] | null>(null);
   const [harnessBusy, setHarnessBusy] = useState<ProviderKind | null>(null);
@@ -361,6 +364,26 @@ export function SettingsPage({
           {harnessNote ? (
             <p className="muted settings-dedupe-note">{harnessNote}</p>
           ) : null}
+        </section>
+
+        <section className="settings-section">
+          <h3>Usage</h3>
+          <p className="settings-lede">
+            Cycle utilisation, per-harness detail, and session trends. The
+            sidebar strip stays ambient — open Usage for the full picture.
+          </p>
+          <div className="settings-group">
+            <div className="settings-pref-row">
+              <span>Analytics</span>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => onOpenUsage?.()}
+              >
+                Open usage
+              </button>
+            </div>
+          </div>
         </section>
 
         <section className="settings-section">

@@ -221,6 +221,10 @@ def append_message(
     content: str,
     provider: str | None = None,
     kind: str = "chat",
+    tokens_in: int | None = None,
+    tokens_out: int | None = None,
+    spent: float | None = None,
+    currency: str | None = None,
 ) -> dict[str, Any]:
     if role not in {"user", "assistant", "system"}:
         raise ValueError("role must be user, assistant, or system")
@@ -229,7 +233,7 @@ def append_message(
         raise ValueError("content is required")
 
     session = ensure_session(configuration_id)
-    message = {
+    message: dict[str, Any] = {
         "id": str(uuid.uuid4()),
         "role": role,
         "content": text,
@@ -237,6 +241,15 @@ def append_message(
         "provider": provider or session.get("provider"),
         "kind": kind,
     }
+    if tokens_in is not None:
+        message["tokensIn"] = int(tokens_in)
+    if tokens_out is not None:
+        message["tokensOut"] = int(tokens_out)
+    if spent is not None:
+        message["spent"] = float(spent)
+        message["currency"] = (currency or "USD").strip() or "USD"
+    elif currency:
+        message["currency"] = currency.strip()
     session["messages"].append(message)
     if provider:
         session["provider"] = provider

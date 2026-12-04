@@ -13,6 +13,9 @@ import type {
   HarnessOverview,
   HostIdentity,
   ProviderKind,
+  UsageAnalyticsDetail,
+  UsageAnalyticsOverview,
+  UsageAnalyticsWindow,
   UsageSnapshot,
   VendorDetectionHit,
 } from "../../../shared/types";
@@ -101,6 +104,17 @@ export const api = {
   getUsage: (configurationId: string) =>
     request<UsageSnapshot>(`/api/usage/${encodeURIComponent(configurationId)}`),
   usageSummary: () => request<HarnessBudgetSummary>("/api/usage/summary"),
+  usageAnalytics: (window: UsageAnalyticsWindow = "cycle") =>
+    request<UsageAnalyticsOverview>(
+      `/api/usage/analytics?window=${encodeURIComponent(window)}`,
+    ),
+  usageAnalyticsDetail: (
+    provider: ProviderKind,
+    window: UsageAnalyticsWindow = "cycle",
+  ) =>
+    request<UsageAnalyticsDetail>(
+      `/api/usage/analytics/${encodeURIComponent(provider)}?window=${encodeURIComponent(window)}`,
+    ),
   hostIdentity: () => request<HostIdentity>("/api/host-identity"),
   getWorkspace: () => request<ActiveWorkspace>("/api/workspace"),
   setWorkspace: (path: string | null) =>

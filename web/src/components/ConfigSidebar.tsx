@@ -35,6 +35,8 @@ interface Props {
   onCreated: (config: AgentConfiguration) => void;
   onDeleted: (id: string) => void;
   onOpenSettings: () => void;
+  /** Open Settings → Usage, optionally focused on a harness. */
+  onOpenUsage?: (provider?: ProviderKind | null) => void;
   /** Clear selection and show the no-harness empty state (New with none Active). */
   onNeedHarness?: () => void;
   onJumpToMessage?: (configurationId: string, messageId: string) => void;
@@ -165,6 +167,7 @@ export function ConfigSidebar({
   onCreated,
   onDeleted,
   onOpenSettings,
+  onOpenUsage,
   onNeedHarness,
   onJumpToMessage,
 }: Props) {
@@ -538,9 +541,12 @@ export function ConfigSidebar({
         {visibleBudgets.length > 0 ? (
           <div className="harness-budget-list" aria-label="Harness budget usage">
             {visibleBudgets.map((row) => (
-              <div
+              <button
                 key={row.provider}
+                type="button"
                 className={`harness-budget-row ${row.present ? "" : "dim"}`}
+                onClick={() => onOpenUsage?.(row.provider)}
+                title={`Open ${shortLabel(row.provider)} usage`}
               >
                 <span className="hb-label">
                   <HarnessLogo
@@ -559,7 +565,7 @@ export function ConfigSidebar({
                 <span className="hb-pct">
                   {row.present ? `${row.percentUsed}%` : "—"}
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         ) : null}

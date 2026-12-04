@@ -893,9 +893,26 @@ code {
   grid-template-columns: minmax(64px, 78px) 1fr 30px;
   gap: 8px;
   align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  font: inherit;
   font-size: 11px;
   letter-spacing: -0.012em;
   color: var(--ink-soft);
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background var(--ease), color var(--ease);
+}
+
+.harness-budget-row:hover,
+.harness-budget-row:focus-visible {
+  background: var(--fill);
+  color: var(--ink);
+  outline: none;
 }
 
 .harness-budget-row.dim {
@@ -1152,6 +1169,322 @@ code {
   font-size: 11px;
   color: var(--muted);
   line-height: 1.35;
+}
+
+.linkish {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--accent-ink);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.linkish:hover,
+.linkish:focus-visible {
+  color: var(--ink);
+  outline: none;
+}
+
+/* —— Settings → Usage —— */
+
+.usage-window {
+  margin-bottom: 8px;
+}
+
+.usage-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+}
+
+.usage-segment button {
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-pill);
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.usage-segment button.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 0 0 0.5px var(--hairline);
+}
+
+.usage-segment button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.usage-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.usage-section-head h3 {
+  margin: 0;
+}
+
+.usage-stack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.usage-stack > li + li {
+  border-top: 0.5px solid var(--hairline);
+}
+
+.usage-stack-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.2fr) minmax(80px, 1fr) 40px minmax(56px, 0.7fr) auto 16px;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 12px 4px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.usage-stack-row:hover,
+.usage-stack-row:focus-visible {
+  background: var(--fill);
+  outline: none;
+}
+
+.usage-stack-leading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.usage-stack-leading .name {
+  font-weight: 550;
+  letter-spacing: -0.02em;
+}
+
+.usage-meter {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--fill-strong);
+  overflow: hidden;
+}
+
+.usage-meter > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #60a5fa);
+  border-radius: 99px;
+}
+
+.usage-stack-pct {
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  font-size: 13px;
+}
+
+.usage-stack-abs {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-chip {
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--ink-soft);
+  letter-spacing: -0.01em;
+}
+
+.usage-chip.source-stub,
+.usage-chip.source-deep_link_only {
+  color: var(--muted);
+}
+
+.usage-chevron {
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.usage-asof {
+  margin-top: 10px;
+}
+
+.usage-empty {
+  padding: 8px 0 4px;
+}
+
+.usage-empty p {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.usage-trend-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 88px;
+  margin-top: 8px;
+}
+
+.usage-trend-col {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.usage-trend-bar {
+  display: block;
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--accent) 55%, var(--fill-strong));
+  min-height: 2px;
+}
+
+.usage-trend-summary {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+
+.usage-gaps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.usage-gaps li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 0.5px solid var(--hairline);
+}
+
+.usage-gaps li:first-child {
+  border-top: none;
+}
+
+.usage-detail-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.usage-util-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+}
+
+.usage-util-pct {
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.usage-util-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.usage-sessions {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.usage-sessions th,
+.usage-sessions td {
+  text-align: left;
+  padding: 8px 10px 8px 0;
+  border-bottom: 0.5px solid var(--hairline);
+  vertical-align: top;
+}
+
+.usage-sessions th {
+  font-weight: 550;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.usage-sessions td:first-child {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .usage-stack-row {
+    grid-template-columns: 1fr 40px 16px;
+    grid-template-areas:
+      "lead pct chev"
+      "meter meter meter"
+      "abs chip chip";
+  }
+
+  .usage-stack-leading {
+    grid-area: lead;
+  }
+
+  .usage-meter {
+    grid-area: meter;
+  }
+
+  .usage-stack-pct {
+    grid-area: pct;
+  }
+
+  .usage-stack-abs {
+    grid-area: abs;
+  }
+
+  .usage-chip {
+    grid-area: chip;
+    justify-self: end;
+  }
+
+  .usage-chevron {
+    grid-area: chev;
+  }
 }
 
 .chat-empty-harness {
