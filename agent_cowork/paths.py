@@ -24,5 +24,10 @@ def sessions_dir() -> Path:
     return data_root() / "sessions"
 
 
+def usage_dir() -> Path:
+    """Host-aggregated usage day buckets and related analytics files."""
+    return data_root() / "usage"
+
+
 def home(*parts: str) -> Path:
     return Path.home().joinpath(*parts)

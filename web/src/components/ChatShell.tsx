@@ -35,6 +35,8 @@ interface Props {
   /** Last-picked model per harness (from app meta). */
   harnessModels?: Partial<Record<ProviderKind, string>>;
   onOpenSettings?: () => void;
+  /** Open Settings → Usage for this harness (or overview). */
+  onOpenUsage?: (provider?: ProviderKind | null) => void;
   /** Called after a harness switch so the parent can refresh config list. */
   onSessionUpdated?: () => void;
   /** Called after workspace path changes (active + optional session). */
@@ -51,6 +53,7 @@ export function ChatShell({
   activeWorkspacePath = null,
   harnessModels = {},
   onOpenSettings,
+  onOpenUsage,
   onSessionUpdated,
   onWorkspaceChange,
   focusMessageId,
@@ -385,6 +388,20 @@ export function ChatShell({
                 {usage?.source === "stub" || usage?.source === "deep_link_only"
                   ? " · stub"
                   : ""}
+                {onOpenUsage ? (
+                  <>
+                    {" · "}
+                    <button
+                      type="button"
+                      className="linkish"
+                      onClick={() =>
+                        onOpenUsage(activeProvider ?? config?.provider ?? null)
+                      }
+                    >
+                      See usage
+                    </button>
+                  </>
+                ) : null}
               </p>
             </>
           ) : (
@@ -394,6 +411,20 @@ export function ChatShell({
                 {config
                   ? "Budget appears once usage is available for this chat."
                   : "Select a chat to see session spend."}
+                {config && onOpenUsage ? (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="linkish"
+                      onClick={() =>
+                        onOpenUsage(activeProvider ?? config.provider)
+                      }
+                    >
+                      See usage
+                    </button>
+                  </>
+                ) : null}
               </p>
             </>
           )}

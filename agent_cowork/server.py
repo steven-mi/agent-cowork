@@ -55,6 +55,12 @@ from .store import (
     upsert_configuration,
     usage_stub,
 )
+from .usage_analytics import (
+    normalize_usage_fields,
+    record_turn_usage,
+    usage_analytics_detail,
+    usage_analytics_overview,
+)
 from .vendor_detect import detect_vendor_configs
 from .workspace import get_active_workspace, pick_directory
 
@@ -349,10 +355,23 @@ def create_app() -> FastAPI:
             raise HTTPException(400, "kind must be apiKey or adminKey")
         return {"present": secret_present(body.configurationId, body.kind)}
 
-    # Register /api/usage/summary before /api/usage/{config_id} so "summary" is not captured.
+    # Register /summary and /analytics before /{config_id} so those segments are not captured.
     @app.get("/api/usage/summary")
     def usage_summary() -> dict[str, Any]:
         return harness_budget_summary()
+
+    @app.get("/api/usage/analytics")
+    def usage_analytics(window: str = "cycle") -> dict[str, Any]:
+        return usage_analytics_overview(window)
+
+    @app.get("/api/usage/analytics/{provider}")
+    def usage_analytics_provider(provider: str, window: str = "cycle") -> dict[str, Any]:
+        if provider not in SUPPORTED_PROVIDERS:
+            raise HTTPException(404, f"Unknown provider: {provider}")
+        try:
+            return usage_analytics_detail(provider, window)
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
 
     @app.get("/api/usage/{config_id}")
     def usage(config_id: str) -> dict[str, Any]:
@@ -515,13 +534,28 @@ def create_app() -> FastAPI:
                 or status.get("message")
                 or "Harness returned an empty reply."
             )
+        usage_fields = normalize_usage_fields(
+            result.get("usage") if isinstance(result.get("usage"), dict) else None
+        )
         session = append_message(
             configuration_id,
             role="assistant",
             content=reply,
             provider=provider,
             kind="chat",
+            tokens_in=usage_fields.get("tokensIn"),
+            tokens_out=usage_fields.get("tokensOut"),
+            spent=usage_fields.get("spent"),
+            currency=usage_fields.get("currency"),
         )
+        if usage_fields:
+            record_turn_usage(
+                provider=str(provider),
+                tokens_in=usage_fields.get("tokensIn"),
+                tokens_out=usage_fields.get("tokensOut"),
+                spent=usage_fields.get("spent"),
+                currency=usage_fields.get("currency"),
+            )
         return {
             "ok": bool(result.get("ok")),
             "session": session,
@@ -585,13 +619,29 @@ def create_app() -> FastAPI:
                     (final or {}).get("error")
                     or "Harness returned an empty reply."
                 )
+            usage_raw = (final or {}).get("usage")
+            usage_fields = normalize_usage_fields(
+                usage_raw if isinstance(usage_raw, dict) else None
+            )
             done_session = append_message(
                 configuration_id,
                 role="assistant",
                 content=reply,
                 provider=provider,
                 kind="chat",
+                tokens_in=usage_fields.get("tokensIn"),
+                tokens_out=usage_fields.get("tokensOut"),
+                spent=usage_fields.get("spent"),
+                currency=usage_fields.get("currency"),
             )
+            if usage_fields:
+                record_turn_usage(
+                    provider=str(provider),
+                    tokens_in=usage_fields.get("tokensIn"),
+                    tokens_out=usage_fields.get("tokensOut"),
+                    spent=usage_fields.get("spent"),
+                    currency=usage_fields.get("currency"),
+                )
             yield emit(
                 {
                     "type": "done",
@@ -603,6 +653,7 @@ def create_app() -> FastAPI:
                     else (final or {}).get("error"),
                     "text": reply,
                     "provider": provider,
+                    **({"usage": usage_fields} if usage_fields else {}),
                 }
             )
 

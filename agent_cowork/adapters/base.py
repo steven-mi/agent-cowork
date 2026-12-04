@@ -188,8 +188,16 @@ def stream_adapter(
     assembled = ""
     replaced = False
     stdout_buf: list[str] = []
+    usage_acc: dict[str, Any] = {}
     use_stream_json = provider in _STREAM_JSON_PROVIDERS
     stream_env = cursor._cursor_env(config) if provider == "cursor" else None
+
+    def _merge_usage(parsed: dict[str, Any]) -> None:
+        if parsed.get("type") != "usage":
+            return
+        for key in ("tokensIn", "tokensOut", "spent", "currency"):
+            if key in parsed and parsed[key] is not None:
+                usage_acc[key] = parsed[key]
 
     if use_stream_json:
         for event in run_command_streaming(
@@ -225,6 +233,9 @@ def stream_adapter(
                         yield {**parsed, "provider": provider}
                     elif parsed.get("type") == "status":
                         yield {**parsed, "provider": provider}
+                    elif parsed.get("type") == "usage":
+                        _merge_usage(parsed)
+                        yield {**parsed, "provider": provider}
             elif event.get("type") == "exit":
                 raw = "".join(stdout_buf) or str(event.get("stdout") or "")
                 final_text = assembled.strip()
@@ -247,7 +258,7 @@ def stream_adapter(
                         or event.get("stderr")
                         or "Harness returned no assistant text"
                     )
-                yield {
+                done: dict[str, Any] = {
                     "type": "done",
                     "ok": ok,
                     "provider": provider,
@@ -259,6 +270,9 @@ def stream_adapter(
                     "returncode": event.get("returncode"),
                     "adapter": {**status, "binary": status.get("binary")},
                 }
+                if usage_acc:
+                    done["usage"] = dict(usage_acc)
+                yield done
                 return
         return
 

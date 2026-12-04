@@ -98,6 +98,84 @@ def parse_stream_line(line: str) -> list[dict[str, Any]]:
     return []
 
 
+
+def _usage_event_from_mapping(raw: Any) -> dict[str, Any] | None:
+    """Build a UI ``usage`` event from Claude / Cursor / Antigravity usage maps."""
+    if not isinstance(raw, dict):
+        return None
+    nested = raw.get("usage") if isinstance(raw.get("usage"), dict) else raw
+
+    def _int(key_variants: tuple[str, ...]) -> int | None:
+        for key in key_variants:
+            value = nested.get(key)
+            if value is None or isinstance(value, bool):
+                continue
+            try:
+                n = int(value)
+            except (TypeError, ValueError):
+                continue
+            if n >= 0:
+                return n
+        return None
+
+    def _float(key_variants: tuple[str, ...]) -> float | None:
+        for key in key_variants:
+            value = nested.get(key)
+            if value is None or isinstance(value, bool):
+                continue
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                continue
+        return None
+
+    tokens_in = _int(("tokensIn", "input_tokens", "inputTokens", "prompt_tokens"))
+    tokens_out = _int(
+        ("tokensOut", "output_tokens", "outputTokens", "completion_tokens")
+    )
+    cache_read = _int(
+        ("cache_read_input_tokens", "cacheReadInputTokens", "cache_read_tokens")
+    )
+    cache_create = _int(
+        ("cache_creation_input_tokens", "cacheCreationInputTokens")
+    )
+    if tokens_in is not None:
+        tokens_in = tokens_in + (cache_read or 0) + (cache_create or 0)
+    elif cache_read is not None or cache_create is not None:
+        tokens_in = (cache_read or 0) + (cache_create or 0)
+
+    def _float_any(key_variants: tuple[str, ...]) -> float | None:
+        for mapping in (nested, raw):
+            if not isinstance(mapping, dict):
+                continue
+            for key in key_variants:
+                value = mapping.get(key)
+                if value is None or isinstance(value, bool):
+                    continue
+                try:
+                    return float(value)
+                except (TypeError, ValueError):
+                    continue
+        return None
+
+    spent = _float_any(("spent", "total_cost_usd", "totalCostUsd", "cost_usd"))
+    currency = nested.get("currency") or raw.get("currency")
+    if spent is not None and not (isinstance(currency, str) and currency.strip()):
+        currency = "USD"
+    if tokens_in is None and tokens_out is None and spent is None:
+        return None
+    event: dict[str, Any] = {"type": "usage"}
+    if tokens_in is not None:
+        event["tokensIn"] = tokens_in
+    if tokens_out is not None:
+        event["tokensOut"] = tokens_out
+    if spent is not None:
+        event["spent"] = spent
+    if isinstance(currency, str) and currency.strip():
+        event["currency"] = currency.strip()
+    return event
+
+
 def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
 
@@ -140,6 +218,11 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             events.append(
                 {"type": "delta", "text": response.strip(), "replace": True}
             )
+        usage_evt = _usage_event_from_mapping(result) or _usage_event_from_mapping(
+            payload
+        )
+        if usage_evt:
+            events.append(usage_evt)
         return events
 
     # Cursor / Claude-style content deltas
@@ -197,6 +280,16 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             )
             if isinstance(text, str) and text.strip():
                 events.append({"type": "delta", "text": text.strip(), "replace": True})
+        usage_evt = (
+            _usage_event_from_mapping(payload)
+            or _usage_event_from_mapping(result if isinstance(result, dict) else None)
+        )
+        if usage_evt:
+            events.append(usage_evt)
+    elif kind in {"message_delta"} and isinstance(payload.get("usage"), dict):
+        usage_evt = _usage_event_from_mapping(payload)
+        if usage_evt:
+            events.append(usage_evt)
     elif "thinking" in kind or kind in {"reasoning", "thought"}:
         detail = (
             payload.get("thinking")

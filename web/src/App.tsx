@@ -5,6 +5,7 @@ import { ConfigSidebar } from "./components/ConfigSidebar";
 import { FirstRun } from "./components/FirstRun";
 import { LogoMark } from "./components/LogoMark";
 import { SettingsPage } from "./components/SettingsPage";
+import { UsagePage } from "./components/UsagePage";
 import { api } from "./lib/api";
 import {
   useAppRoute,
@@ -17,6 +18,7 @@ import {
   parsePath,
   pathFor,
   settingsPath,
+  usagePath,
 } from "./lib/routes";
 import type {
   AgentConfiguration,
@@ -63,6 +65,8 @@ export default function App() {
   const view = route.name;
   const selectedId =
     route.name === "chat" ? route.configurationId : null;
+  const settingsPanel =
+    route.name === "settings" ? route.panel : null;
   const settingsProvider =
     route.name === "settings" ? route.provider : null;
 
@@ -114,6 +118,15 @@ export default function App() {
     setEditingId(null);
     navigateTo(settingsPath());
   }, [pathname, rememberReturnPath]);
+
+  const openUsage = useCallback(
+    (provider?: ProviderKind | null) => {
+      rememberReturnPath(pathname);
+      setEditingId(null);
+      navigateTo(usagePath(provider ?? null));
+    },
+    [pathname, rememberReturnPath],
+  );
 
   const leaveSettings = useCallback(() => {
     setEditingId(null);
@@ -239,6 +252,7 @@ export default function App() {
           });
         }}
         onOpenSettings={openSettings}
+        onOpenUsage={openUsage}
         onNeedHarness={() => {
           setEditingId(null);
           goChat(null);
@@ -249,7 +263,24 @@ export default function App() {
         }}
       />
       <div className="main-column">
-        {view === "settings" ? (
+        {view === "settings" && settingsPanel === "usage" ? (
+          <UsagePage
+            provider={settingsProvider}
+            onOpenProvider={(provider) => {
+              navigateTo(usagePath(provider));
+            }}
+            onBack={() => {
+              if (settingsProvider) {
+                navigateTo(usagePath());
+              } else {
+                navigateTo(settingsPath());
+              }
+            }}
+            onEditHarness={(provider) => {
+              navigateTo(settingsPath(provider));
+            }}
+          />
+        ) : view === "settings" ? (
           <SettingsPage
             configs={state.configurations}
             dataDir={dataDir}
@@ -275,6 +306,7 @@ export default function App() {
             }}
             onStateRefresh={() => void refresh()}
             onClose={leaveSettings}
+            onOpenUsage={() => navigateTo(usagePath())}
           />
         ) : (
           <>
@@ -287,6 +319,7 @@ export default function App() {
               harnessModels={state.meta.harnessModels}
               onHarnessChange={setHarness}
               onOpenSettings={openSettings}
+              onOpenUsage={(provider) => openUsage(provider)}
               onSessionUpdated={() => void refresh()}
               onWorkspaceChange={() => void refresh()}
               focusMessageId={focusMessageId}
