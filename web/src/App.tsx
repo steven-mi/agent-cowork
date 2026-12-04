@@ -67,10 +67,10 @@ export default function App() {
   const view = route.name;
   const selectedId =
     route.name === "chat" ? route.configurationId : null;
-  const settingsPanel =
-    route.name === "settings" ? route.panel : null;
   const settingsProvider =
     route.name === "settings" ? route.provider : null;
+  const usageProvider =
+    route.name === "usage" ? route.provider : null;
 
   const refresh = useCallback(async () => {
     const [next, dir, sessions] = await Promise.all([
@@ -94,7 +94,7 @@ export default function App() {
     void api.hostIdentity().then(setIdentity).catch(() => setIdentity(null));
   }, []);
 
-  // Canonicalize `/`, unknown paths, and invalid `/settings/:provider` segments.
+  // Canonicalize `/`, unknown paths, legacy `/settings/usage`, and invalid segments.
   useEffect(() => {
     const path = window.location.pathname.replace(/\/+$/, "") || "/";
     const canonical = pathFor(parsePath(path));
@@ -131,6 +131,11 @@ export default function App() {
   );
 
   const leaveSettings = useCallback(() => {
+    setEditingId(null);
+    navigateTo(consumeReturnPath());
+  }, [consumeReturnPath]);
+
+  const leaveUsage = useCallback(() => {
     setEditingId(null);
     navigateTo(consumeReturnPath());
   }, [consumeReturnPath]);
@@ -251,6 +256,7 @@ export default function App() {
         dataDir={dataDir}
         defaultProvider={defaultProvider}
         settingsOpen={view === "settings"}
+        usageOpen={view === "usage"}
         collapsed={sidebarCollapsed}
         onToggleCollapsed={toggleSidebarCollapsed}
         workingChatId={workingChatId}
@@ -281,19 +287,20 @@ export default function App() {
         }}
       />
       <div className="main-column">
-        {view === "settings" && settingsPanel === "usage" ? (
+        {view === "usage" ? (
           <UsagePage
-            provider={settingsProvider}
+            provider={usageProvider}
             onOpenProvider={(provider) => {
               navigateTo(usagePath(provider));
             }}
             onBack={() => {
-              if (settingsProvider) {
+              if (usageProvider) {
                 navigateTo(usagePath());
               } else {
-                navigateTo(settingsPath());
+                leaveUsage();
               }
             }}
+            onOpenSettings={openSettings}
             onEditHarness={(provider) => {
               navigateTo(settingsPath(provider));
             }}
@@ -324,7 +331,6 @@ export default function App() {
             }}
             onStateRefresh={() => void refresh()}
             onClose={leaveSettings}
-            onOpenUsage={() => navigateTo(usagePath())}
           />
         ) : (
           <>

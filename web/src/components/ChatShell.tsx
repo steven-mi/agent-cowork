@@ -68,7 +68,7 @@ interface Props {
   /** Last-picked model per harness (from app meta). */
   harnessModels?: Partial<Record<ProviderKind, string>>;
   onOpenSettings?: () => void;
-  /** Open Settings → Usage for this harness (or overview). */
+  /** Open Usage analytics for this harness (or overview). */
   onOpenUsage?: (provider?: ProviderKind | null) => void;
   /** Called after a harness switch so the parent can refresh config list. */
   onSessionUpdated?: () => void;

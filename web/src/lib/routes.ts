@@ -14,13 +14,18 @@ export type SettingsRoute = {
    * Settings surface:
    * - home: `/settings`
    * - harness: `/settings/:provider` profile editor
-   * - usage: `/settings/usage` overview or `/settings/usage/:provider` detail
    */
-  panel: "home" | "harness" | "usage";
+  panel: "home" | "harness";
   provider: ProviderKind | null;
 };
 
-export type AppRoute = ChatRoute | SettingsRoute;
+export type UsageRoute = {
+  name: "usage";
+  /** Focused harness from `/usage/:provider`, or null on overview. */
+  provider: ProviderKind | null;
+};
+
+export type AppRoute = ChatRoute | SettingsRoute | UsageRoute;
 
 const PROVIDER_SET = new Set<string>(PROVIDER_ORDER);
 
@@ -33,6 +38,27 @@ export function parsePath(pathname: string): AppRoute {
   const raw = pathname.split("?")[0]?.split("#")[0] ?? "/";
   const path = raw.replace(/\/+$/, "") || "/";
 
+  // Canonical `/usage` (+ legacy `/settings/usage` deep-links).
+  if (path === "/usage" || path === "/settings/usage") {
+    return { name: "usage", provider: null };
+  }
+  if (path.startsWith("/usage/")) {
+    const focus = decodeURIComponent(path.slice("/usage/".length).split("/")[0] ?? "");
+    return {
+      name: "usage",
+      provider: isProviderKind(focus) ? focus : null,
+    };
+  }
+  if (path.startsWith("/settings/usage/")) {
+    const focus = decodeURIComponent(
+      path.slice("/settings/usage/".length).split("/")[0] ?? "",
+    );
+    return {
+      name: "usage",
+      provider: isProviderKind(focus) ? focus : null,
+    };
+  }
+
   if (path === "/settings") {
     return { name: "settings", panel: "home", provider: null };
   }
@@ -40,14 +66,6 @@ export function parsePath(pathname: string): AppRoute {
     const rest = path.slice("/settings/".length);
     const parts = rest.split("/").filter(Boolean);
     const first = decodeURIComponent(parts[0] ?? "");
-    if (first === "usage") {
-      const focus = parts[1] ? decodeURIComponent(parts[1]) : "";
-      return {
-        name: "settings",
-        panel: "usage",
-        provider: isProviderKind(focus) ? focus : null,
-      };
-    }
     if (isProviderKind(first)) {
       return { name: "settings", panel: "harness", provider: first };
     }
@@ -68,12 +86,10 @@ export function parsePath(pathname: string): AppRoute {
 }
 
 export function pathFor(route: AppRoute): string {
+  if (route.name === "usage") {
+    return route.provider ? `/usage/${route.provider}` : "/usage";
+  }
   if (route.name === "settings") {
-    if (route.panel === "usage") {
-      return route.provider
-        ? `/settings/usage/${route.provider}`
-        : "/settings/usage";
-    }
     if (route.panel === "harness" && route.provider) {
       return `/settings/${route.provider}`;
     }
@@ -99,8 +115,7 @@ export function settingsPath(provider?: ProviderKind | null): string {
 
 export function usagePath(provider?: ProviderKind | null): string {
   return pathFor({
-    name: "settings",
-    panel: "usage",
+    name: "usage",
     provider: provider ?? null,
   });
 }

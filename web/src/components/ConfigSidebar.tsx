@@ -28,6 +28,7 @@ interface Props {
   /** Active harness used when clicking New; null when none are Active. */
   defaultProvider: ProviderKind | null;
   settingsOpen: boolean;
+  usageOpen?: boolean;
   /** Configuration id with an in-flight / streaming turn (sidebar status dot). */
   workingChatId?: string | null;
   /** When true, render a compact rail instead of the full navbar. */
@@ -37,7 +38,7 @@ interface Props {
   onCreated: (config: AgentConfiguration) => void;
   onDeleted: (id: string) => void;
   onOpenSettings: () => void;
-  /** Open Settings → Usage, optionally focused on a harness. */
+  /** Open Usage analytics, optionally focused on a harness. */
   onOpenUsage?: (provider?: ProviderKind | null) => void;
   /** Clear selection and show the no-harness empty state (New with none Active). */
   onNeedHarness?: () => void;
@@ -163,6 +164,7 @@ export function ConfigSidebar({
   dataDir,
   defaultProvider,
   settingsOpen,
+  usageOpen = false,
   workingChatId = null,
   collapsed = false,
   onToggleCollapsed,
@@ -335,6 +337,31 @@ export function ConfigSidebar({
         <div className="sidebar-rail-spacer" />
         <button
           type="button"
+          className={`sidebar-rail-btn ${usageOpen ? "active" : ""}`}
+          aria-label="Usage"
+          title="Usage"
+          onClick={() => onOpenUsage?.()}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M4 19V5" />
+            <path d="M4 19h16" />
+            <path d="M8 16v-5" />
+            <path d="M12 16V8" />
+            <path d="M16 16v-3" />
+          </svg>
+        </button>
+        <button
+          type="button"
           className={`sidebar-rail-btn ${settingsOpen ? "active" : ""}`}
           aria-label="Settings"
           title="Settings"
@@ -499,7 +526,11 @@ export function ConfigSidebar({
                             <SessionRow
                               key={`project-${group.path}-${c.id}`}
                               config={c}
-                              active={selectedId === c.id && !settingsOpen}
+                              active={
+                                selectedId === c.id &&
+                                !settingsOpen &&
+                                !usageOpen
+                              }
                               working={workingChatId === c.id}
                               deleting={deletingId === c.id}
                               onSelect={() => selectChat(c.id)}
@@ -531,7 +562,9 @@ export function ConfigSidebar({
               <SessionRow
                 key={`recent-${c.id}`}
                 config={c}
-                active={selectedId === c.id && !settingsOpen}
+                active={
+                  selectedId === c.id && !settingsOpen && !usageOpen
+                }
                 working={workingChatId === c.id}
                 deleting={deletingId === c.id}
                 onSelect={() => selectChat(c.id)}
@@ -593,6 +626,31 @@ export function ConfigSidebar({
               </div>
             </div>
           </div>
+          <button
+            type="button"
+            className={`icon-btn ${usageOpen ? "active" : ""}`}
+            aria-label="Usage"
+            title="Usage"
+            onClick={() => onOpenUsage?.()}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M4 19V5" />
+              <path d="M4 19h16" />
+              <path d="M8 16v-5" />
+              <path d="M12 16V8" />
+              <path d="M16 16v-3" />
+            </svg>
+          </button>
           <button
             type="button"
             className={`icon-btn ${settingsOpen ? "active" : ""}`}

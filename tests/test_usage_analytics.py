@@ -1,4 +1,4 @@
-"""Settings → Usage analytics: day buckets + overview/detail façades."""
+"""Usage analytics: day buckets + overview/detail façades."""
 
 from __future__ import annotations
 
