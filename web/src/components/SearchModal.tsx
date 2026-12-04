@@ -14,6 +14,7 @@ import type {
   ProviderKind,
 } from "../../../shared/types";
 import { PROVIDER_LABELS } from "../../../shared/types";
+import { MarkdownMessage } from "./MarkdownMessage";
 
 export type SearchSelect =
   | { kind: "chat"; configurationId: string }
@@ -286,7 +287,10 @@ export function SearchModal({
                   }
                 >
                   <div className="search-modal-row-title">{hit.sessionTitle}</div>
-                  <div className="search-modal-row-snippet">{hit.snippet}</div>
+                  <MarkdownMessage
+                    content={hit.snippet}
+                    className="search-modal-row-snippet"
+                  />
                   <div className="search-modal-row-meta">
                     {hit.role ?? "message"}
                     {hit.provider
