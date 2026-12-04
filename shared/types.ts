@@ -58,7 +58,8 @@ export interface AgentConfiguration {
   model?: string;
   /**
    * Agent / permission mode for the harness CLI (provider-specific values).
-   * Absent = harness adapter default. Codex has no mode flag — leave unset.
+   * Absent = harness adapter default. Codex maps modes to sandbox/approval
+   * flags (not a Claude-style `--mode`).
    */
   mode?: string;
   authMode: AuthMode;
@@ -289,7 +290,17 @@ export function normalizeHarnessModeId(
     return value;
   }
   if (provider === "antigravity") return value || "default";
-  if (provider === "codex") return "n/a";
+  if (provider === "codex") {
+    if (
+      !value ||
+      value === "default" ||
+      value === "adapter" ||
+      value === "n/a"
+    ) {
+      return "bounded-auto";
+    }
+    return value;
+  }
   return value || "default";
 }
 
@@ -298,7 +309,7 @@ export function harnessModeLabel(
   mode?: string | null,
 ): string {
   const id = normalizeHarnessModeId(provider, mode);
-  if (provider === "codex" || !HARNESS_MODE_CLI[provider]?.wired) {
+  if (!HARNESS_MODE_CLI[provider]?.wired) {
     return "N/A";
   }
   const hit = HARNESS_MODES[provider]?.find((m) => m.id === id);
@@ -317,6 +328,15 @@ export function modeForStorage(
     return null;
   }
   if (provider === "antigravity" && value === "default") return null;
+  if (
+    provider === "codex" &&
+    (value === "bounded-auto" ||
+      value === "default" ||
+      value === "adapter" ||
+      value === "n/a")
+  ) {
+    return null;
+  }
   return value;
 }
 

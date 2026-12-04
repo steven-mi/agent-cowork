@@ -19,6 +19,10 @@ from .spawn import (
 )
 
 DEFAULT_BINARY = "codex"
+DEFAULT_MODE = "bounded-auto"
+_VALID_MODES = frozenset(
+    {"bounded-auto", "no-approval", "auto-review", "bypass"}
+)
 _THREAD_ID_RE = re.compile(r'"thread_id"\s*:\s*"([^"]+)"')
 
 
@@ -30,6 +34,58 @@ def resolve_binary_for(config: dict[str, Any] | None = None) -> str | None:
     )
 
 
+def _normalize_mode_id(mode: str | None) -> str:
+    value = (mode or "").strip()
+    if not value or value in {"default", "adapter", "n/a"}:
+        return DEFAULT_MODE
+    if value in _VALID_MODES:
+        return value
+    return DEFAULT_MODE
+
+
+def autonomy_cli_args(
+    mode: str | None,
+    *,
+    conversation_only: bool = False,
+) -> list[str]:
+    """Real Codex CLI autonomy flags for a mode preset.
+
+    Presets (folder mode):
+    - bounded-auto: ``--sandbox workspace-write --ask-for-approval on-request``
+    - no-approval: ``--sandbox workspace-write --ask-for-approval never``
+    - auto-review: ``--approve-for-me`` (implies workspace-write; conflicts with
+      ``--sandbox`` / ``--yolo``)
+    - bypass: ``--yolo`` (alias of ``--dangerously-bypass-approvals-and-sandbox``)
+
+    No-folder chat always forces a read-only sandbox and never uses
+    ``--approve-for-me`` / ``--yolo``.
+    """
+    resolved = _normalize_mode_id(mode)
+    if conversation_only:
+        approval = "never" if resolved == "no-approval" else "on-request"
+        return ["--sandbox", "read-only", "--ask-for-approval", approval]
+
+    if resolved == "no-approval":
+        return [
+            "--sandbox",
+            "workspace-write",
+            "--ask-for-approval",
+            "never",
+        ]
+    if resolved == "auto-review":
+        # Conflicts with --sandbox / --yolo; CLI sets workspace-write + review.
+        return ["--approve-for-me"]
+    if resolved == "bypass":
+        return ["--yolo"]
+    # bounded-auto (Codex Auto preset)
+    return [
+        "--sandbox",
+        "workspace-write",
+        "--ask-for-approval",
+        "on-request",
+    ]
+
+
 def build_command(
     prompt: str,
     *,
@@ -39,15 +95,16 @@ def build_command(
     cfg = config or {}
     settings = cfg.get("settings") or {}
     binary = resolve_binary_for(cfg) or str(settings.get("cliPath") or DEFAULT_BINARY)
-    if is_conversation_only(cfg):
-        # Read-only against an empty temp cwd — no project writes.
-        sandbox = "read-only"
-    else:
-        sandbox = (
-            str(settings.get("sandbox") or "workspace-write").strip() or "workspace-write"
-        )
-    # Sandbox / cwd overrides must come before ``resume`` when continuing.
-    cmd: list[str] = [binary, "exec", "--sandbox", sandbox]
+
+    from agent_cowork.modes import resolve_mode
+
+    mode = resolve_mode({**cfg, "provider": "codex"})
+    # Autonomy / sandbox flags must come before ``resume``.
+    cmd: list[str] = [
+        binary,
+        "exec",
+        *autonomy_cli_args(mode, conversation_only=is_conversation_only(cfg)),
+    ]
     # JSONL event stream (reasoning + agent_message items) for live chat.
     want_json = json_stream or bool(settings.get("jsonStream")) or str(
         settings.get("outputFormat") or ""
@@ -82,7 +139,8 @@ def adapter_status(config: dict[str, Any] | None = None) -> dict[str, Any]:
             "binary": binary,
             "commandExample": example,
             "message": (
-                "Codex CLI found. Headless runs use `codex exec --sandbox …`."
+                "Codex CLI found. Headless runs use `codex exec` with sandbox "
+                "/ approval autonomy flags."
             ),
         }
     return {
@@ -182,17 +240,38 @@ class CodexHarness(Harness):
         return discover_codex(config)
 
     def display_mode_id(self, mode: str | None) -> str:
-        _ = mode
-        return "n/a"
+        return _normalize_mode_id(mode)
 
     def normalize_mode_for_storage(self, mode: str | None) -> str | None:
-        _ = mode
+        value = (mode or "").strip()
+        if not value or value in {"default", "adapter", "n/a", DEFAULT_MODE}:
+            return None
+        if value in _VALID_MODES:
+            return value
         return None
 
     def sync_mode_settings(self, config: dict[str, Any]) -> dict[str, Any]:
         next_cfg = dict(config)
         settings = dict(next_cfg.get("settings") or {})
-        settings.pop("mode", None)
-        next_cfg.pop("mode", None)
+        raw = next_cfg.get("mode")
+        if raw is None or str(raw).strip() == "":
+            raw = settings.get("mode")
+        stored = self.normalize_mode_for_storage(
+            None if raw is None else str(raw)
+        )
+        resolved = self.display_mode_id(stored)
+        if stored is None:
+            next_cfg.pop("mode", None)
+        else:
+            next_cfg["mode"] = stored
+        settings["mode"] = resolved
+        # Keep legacy sandbox key aligned with the preset (except bypass /
+        # auto-review, which do not pass --sandbox themselves).
+        if resolved == "bypass":
+            settings.pop("sandbox", None)
+        elif resolved == "auto-review":
+            settings["sandbox"] = "workspace-write"
+        else:
+            settings["sandbox"] = "workspace-write"
         next_cfg["settings"] = settings
         return next_cfg

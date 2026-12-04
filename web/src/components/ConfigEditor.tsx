@@ -273,28 +273,37 @@ export function ConfigEditor({
         <div>
           <label>Agent mode</label>
           {HARNESS_MODE_CLI[draft.provider]?.wired ? (
-            <select
-              value={normalizeHarnessModeId(
-                draft.provider,
-                draft.mode ??
-                  (draft.provider === "claude-code"
-                    ? (draft.settings.permissionMode as string | undefined)
-                    : (draft.settings.mode as string | undefined)),
-              )}
-              onChange={(e) => {
-                const stored = modeForStorage(draft.provider, e.target.value);
-                setDraft({
-                  ...draft,
-                  mode: stored ?? undefined,
-                });
-              }}
-            >
-              {(HARNESS_MODES[draft.provider] ?? []).map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <>
+              <select
+                value={normalizeHarnessModeId(
+                  draft.provider,
+                  draft.mode ??
+                    (draft.provider === "claude-code"
+                      ? (draft.settings.permissionMode as string | undefined)
+                      : (draft.settings.mode as string | undefined)),
+                )}
+                onChange={(e) => {
+                  const stored = modeForStorage(draft.provider, e.target.value);
+                  setDraft({
+                    ...draft,
+                    mode: stored ?? undefined,
+                  });
+                }}
+              >
+                {(HARNESS_MODES[draft.provider] ?? []).map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              {draft.provider === "codex" ? (
+                <p className="field-hint">
+                  Maps to Codex sandbox / approval flags (Bounded auto =
+                  workspace-write + on-request; Auto-review = --approve-for-me;
+                  Bypass = --yolo).
+                </p>
+              ) : null}
+            </>
           ) : (
             <>
               <select value="n/a" disabled>

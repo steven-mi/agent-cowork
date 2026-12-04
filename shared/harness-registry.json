@@ -62,11 +62,16 @@
       ],
       "modelCli": { "flag": "--model", "wired": true },
       "modeCli": {
-        "flag": null,
-        "wired": false,
-        "reason": "Codex has no agent/plan mode flag for `codex exec`. Interactive `/plan` is TUI-only; headless runs use sandbox / approval flags instead."
+        "flag": "--sandbox/--ask-for-approval",
+        "wired": true,
+        "reason": null
       },
-      "modes": []
+      "modes": [
+        { "id": "bounded-auto", "label": "Bounded auto" },
+        { "id": "no-approval", "label": "No approval prompts" },
+        { "id": "auto-review", "label": "Auto-review" },
+        { "id": "bypass", "label": "Bypass everything" }
+      ]
     },
     "cursor": {
       "label": "Cursor",
