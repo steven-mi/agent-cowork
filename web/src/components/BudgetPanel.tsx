@@ -4,11 +4,13 @@ import type { AgentConfiguration, UsageSnapshot } from "../../../shared/types";
 
 interface Props {
   config: AgentConfiguration | null;
+  /** Bump after session turns / harness switches so the header refreshes. */
+  refreshKey?: number | string;
   onUsage?: (usage: UsageSnapshot | null) => void;
 }
 
 /** Quiet usage fetcher — visual surface lives in ChatShell header. */
-export function BudgetPanel({ config, onUsage }: Props) {
+export function BudgetPanel({ config, refreshKey = 0, onUsage }: Props) {
   const [usage, setUsage] = useState<UsageSnapshot | null>(null);
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export function BudgetPanel({ config, onUsage }: Props) {
         setUsage(null);
         onUsage?.(null);
       });
-  }, [config, onUsage]);
+  }, [config, refreshKey, onUsage]);
 
   // Kept mounted for data only; no separate card column.
   return (

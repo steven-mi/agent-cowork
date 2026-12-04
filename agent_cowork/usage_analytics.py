@@ -268,17 +268,19 @@ def _active_configs() -> list[dict[str, Any]]:
     return active
 
 
-def _session_totals_for_config(configuration_id: str) -> dict[str, Any]:
-    session = load_session(configuration_id)
-    if not session:
-        return {}
+def _accumulate_message_usage(
+    messages: list[Any], *, provider: str | None = None
+) -> dict[str, Any]:
+    """Sum token/spend fields from session messages, optionally filtered by provider."""
     tokens_in = 0
     tokens_out = 0
     spent = 0.0
     currency = "USD"
     found = False
-    for msg in session.get("messages") or []:
+    for msg in messages:
         if not isinstance(msg, dict):
+            continue
+        if provider is not None and msg.get("provider") != provider:
             continue
         ti = _as_int(msg.get("tokensIn"))
         to = _as_int(msg.get("tokensOut"))
@@ -302,6 +304,148 @@ def _session_totals_for_config(configuration_id: str) -> dict[str, Any]:
         out["spent"] = round(spent, 6)
         out["currency"] = currency
     return out
+
+
+def _session_totals_for_config(configuration_id: str) -> dict[str, Any]:
+    session = load_session(configuration_id)
+    if not session:
+        return {}
+    return _accumulate_message_usage(list(session.get("messages") or []))
+
+
+def providers_used_in_session(session: dict[str, Any] | None) -> list[str]:
+    """Unique harnesses that touched this chat, in first-seen order."""
+    if not session:
+        return []
+    order: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw: Any) -> None:
+        provider = str(raw or "").strip()
+        if not provider or provider not in ALL_PROVIDERS or provider in seen:
+            return
+        seen.add(provider)
+        order.append(provider)
+
+    for msg in session.get("messages") or []:
+        if isinstance(msg, dict):
+            _add(msg.get("provider"))
+    for switch in session.get("harnessSwitches") or []:
+        if not isinstance(switch, dict):
+            continue
+        _add(switch.get("fromProvider"))
+        _add(switch.get("toProvider"))
+    _add(session.get("provider"))
+    return order
+
+
+def _harness_row_for_session(
+    *,
+    configuration_id: str,
+    provider: str,
+    messages: list[Any],
+    home_snapshot: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """One harness's share of this session — stream tokens when present, else stub."""
+    label = PROVIDER_LABELS.get(provider, provider)
+    totals = _accumulate_message_usage(messages, provider=provider)
+    session_pct = _stable_stub_percent(
+        f"session:{configuration_id}:{provider}", 1, 18
+    )
+    session_spent_stub = round(session_pct * 0.42, 2)
+    row: dict[str, Any] = {
+        "provider": provider,
+        "label": label,
+        "currency": "USD",
+        "source": "stub",
+        "confidence": "low",
+    }
+    if totals:
+        row["tokensIn"] = totals.get("tokensIn", 0)
+        row["tokensOut"] = totals.get("tokensOut", 0)
+        if totals.get("spent") is not None:
+            row["sessionSpent"] = totals["spent"]
+            row["currency"] = totals.get("currency") or "USD"
+        # Prefer honesty from the chat's home snapshot when this is that harness.
+        if home_snapshot and home_snapshot.get("source") == "deep_link_only":
+            row["source"] = "deep_link_only"
+            row["confidence"] = "low"
+        else:
+            row["source"] = "session_stream"
+            row["confidence"] = "high"
+        # Keep a quiet envelope hint alongside real tokens.
+        row["sessionPercent"] = session_pct
+    else:
+        row["sessionPercent"] = session_pct
+        row["sessionSpent"] = session_spent_stub
+        if home_snapshot and home_snapshot.get("source") == "deep_link_only":
+            row["source"] = "deep_link_only"
+    return row
+
+
+def session_usage_snapshot(configuration_id: str) -> dict[str, Any]:
+    """Chat-header usage: session totals + optional per-harness breakdown.
+
+    Reuses analytics token aggregation. When the thread used more than one
+    harness, ``byHarness`` lists each harness's share for the header strip.
+    """
+    state = load_state()
+    config = next(
+        (
+            c
+            for c in (state.get("configurations") or [])
+            if isinstance(c, dict) and c.get("id") == configuration_id
+        ),
+        None,
+    )
+    if not config:
+        return usage_stub(configuration_id)
+
+    snap = _snapshot_for_config(config)
+    session = load_session(configuration_id)
+    providers = providers_used_in_session(session)
+    home = str(config.get("provider") or "")
+    if home and home in ALL_PROVIDERS and home not in providers:
+        providers = [home, *providers]
+    if not providers and home:
+        providers = [home]
+
+    messages = list((session or {}).get("messages") or [])
+    rows = [
+        _harness_row_for_session(
+            configuration_id=configuration_id,
+            provider=provider,
+            messages=messages,
+            home_snapshot=snap if provider == home else None,
+        )
+        for provider in providers
+    ]
+    if len(rows) > 1:
+        snap["byHarness"] = rows
+        # Multi-harness: surface combined stream tokens at the top level when known.
+        combined = _accumulate_message_usage(messages)
+        if combined:
+            snap["tokensIn"] = combined.get("tokensIn", snap.get("tokensIn"))
+            snap["tokensOut"] = combined.get("tokensOut", snap.get("tokensOut"))
+            if combined.get("spent") is not None:
+                snap["sessionSpent"] = combined["spent"]
+                snap["currency"] = (
+                    combined.get("currency") or snap.get("currency") or "USD"
+                )
+            if snap.get("source") != "deep_link_only":
+                snap["source"] = "session_stream"
+                snap["confidence"] = "high"
+            snap["message"] = (
+                f"This session used {len(rows)} harnesses · "
+                f"{combined.get('tokensIn', 0):,} in / "
+                f"{combined.get('tokensOut', 0):,} out."
+            )
+        else:
+            snap["message"] = (
+                f"This session used {len(rows)} harnesses. "
+                "Per-harness figures are stubs until stream usage lands."
+            )
+    return snap
 
 
 def _snapshot_for_config(config: dict[str, Any]) -> dict[str, Any]:

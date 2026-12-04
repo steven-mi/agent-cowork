@@ -57,11 +57,11 @@ from .store import (
     set_secret,
     update_active_workspace,
     upsert_configuration,
-    usage_stub,
 )
 from .usage_analytics import (
     normalize_usage_fields,
     record_turn_usage,
+    session_usage_snapshot,
     usage_analytics_detail,
     usage_analytics_overview,
 )
@@ -385,7 +385,8 @@ def create_app() -> FastAPI:
 
     @app.get("/api/usage/{config_id}")
     def usage(config_id: str) -> dict[str, Any]:
-        return usage_stub(config_id)
+        # Session-aware snapshot (stream tokens + multi-harness breakdown).
+        return session_usage_snapshot(config_id)
 
     @app.get("/api/host-identity")
     def host_identity_route() -> dict[str, Any]:

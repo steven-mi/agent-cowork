@@ -39,6 +39,7 @@ export default function App() {
   const [dataDir, setDataDir] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [usage, setUsage] = useState<UsageSnapshot | null>(null);
+  const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const [harness, setHarness] = useState<ProviderKind>("claude-code");
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
   const [focusMessageId, setFocusMessageId] = useState<string | null>(null);
@@ -345,12 +346,23 @@ export default function App() {
               onHarnessChange={setHarness}
               onOpenSettings={openSettings}
               onOpenUsage={(provider) => openUsage(provider)}
-              onSessionUpdated={() => void refresh()}
+              onSessionUpdated={() => {
+                setUsageRefreshKey((n) => n + 1);
+                void refresh();
+              }}
               onWorkspaceChange={() => void refresh()}
-              onWorkingChange={handleWorkingChange}
+              onWorkingChange={(configurationId, working) => {
+                handleWorkingChange(configurationId, working);
+                // Refresh session usage when a turn finishes.
+                if (!working) setUsageRefreshKey((n) => n + 1);
+              }}
               focusMessageId={focusMessageId}
             />
-            <BudgetPanel config={selected} onUsage={setUsage} />
+            <BudgetPanel
+              config={selected}
+              refreshKey={usageRefreshKey}
+              onUsage={setUsage}
+            />
           </>
         )}
       </div>

@@ -110,3 +110,81 @@ def test_normalize_usage_fields_claude_shape() -> None:
     assert fields["tokensOut"] == 20
     assert fields["spent"] == 0.002
     assert fields["currency"] == "USD"
+
+
+def test_session_usage_single_harness_omits_by_harness(data_dir: Path) -> None:
+    cfg = store.upsert_configuration(store.create_blank_configuration("cursor"))
+    sessions.append_message(cfg["id"], role="user", content="hi", provider="cursor")
+    sessions.append_message(
+        cfg["id"],
+        role="assistant",
+        content="yo",
+        provider="cursor",
+        tokens_in=5,
+        tokens_out=7,
+    )
+    snap = usage_analytics.session_usage_snapshot(cfg["id"])
+    assert "byHarness" not in snap
+    assert snap["tokensIn"] == 5
+    assert snap["tokensOut"] == 7
+
+
+def test_session_usage_multi_harness_breakdown(data_dir: Path) -> None:
+    cfg = store.upsert_configuration(
+        store.create_blank_configuration("claude-code")
+    )
+    store.upsert_configuration(store.create_blank_configuration("codex"))
+    sessions.append_message(
+        cfg["id"], role="user", content="a", provider="claude-code"
+    )
+    sessions.append_message(
+        cfg["id"],
+        role="assistant",
+        content="b",
+        provider="claude-code",
+        tokens_in=10,
+        tokens_out=20,
+        spent=0.02,
+        currency="USD",
+    )
+    sessions.switch_harness(
+        cfg["id"], to_provider="codex", from_provider="claude-code"
+    )
+    sessions.append_message(cfg["id"], role="user", content="c", provider="codex")
+    sessions.append_message(
+        cfg["id"],
+        role="assistant",
+        content="d",
+        provider="codex",
+        tokens_in=3,
+        tokens_out=4,
+        spent=0.01,
+        currency="USD",
+    )
+
+    snap = usage_analytics.session_usage_snapshot(cfg["id"])
+    rows = snap.get("byHarness") or []
+    assert len(rows) == 2
+    by_provider = {row["provider"]: row for row in rows}
+    assert by_provider["claude-code"]["tokensIn"] == 10
+    assert by_provider["claude-code"]["tokensOut"] == 20
+    assert by_provider["codex"]["tokensIn"] == 3
+    assert by_provider["codex"]["tokensOut"] == 4
+    assert snap["tokensIn"] == 13
+    assert snap["tokensOut"] == 24
+    assert abs(float(snap["sessionSpent"]) - 0.03) < 1e-9
+
+
+def test_providers_used_in_session_from_switches(data_dir: Path) -> None:
+    cfg = store.upsert_configuration(
+        store.create_blank_configuration("claude-code")
+    )
+    sessions.append_message(
+        cfg["id"], role="user", content="start", provider="claude-code"
+    )
+    sessions.switch_harness(
+        cfg["id"], to_provider="cursor", from_provider="claude-code"
+    )
+    session = sessions.load_session(cfg["id"])
+    providers = usage_analytics.providers_used_in_session(session)
+    assert providers == ["claude-code", "cursor"]
