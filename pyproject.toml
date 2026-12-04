@@ -38,6 +38,7 @@ Issues = "https://github.com/steven-mi/agent-cowork/issues"
 
 [project.scripts]
 uad = "unified_agent_desktop.cli:main"
+agent-cowork = "unified_agent_desktop.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/unified_agent_desktop"]
@@ -46,6 +47,7 @@ packages = ["src/unified_agent_desktop"]
 include = [
   "src/unified_agent_desktop",
   "web",
+  "shared",
   "package.json",
   "package-lock.json",
   "README.md",
@@ -53,4 +55,7 @@ include = [
   "pyproject.toml",
 ]
 
-# Static UI is part of the package directory (run `npm run build` before packaging).
+[tool.uv]
+package = true
+
+# Static UI is part of the package directory (run `npm run build` / `uad serve --build`).

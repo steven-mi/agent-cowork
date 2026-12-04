@@ -74,25 +74,21 @@ export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
   const binaryKey = draft.provider === "cursor" ? "agentPath" : "cliPath";
 
   return (
-    <div className="form-card" style={{ margin: 12 }}>
-      <div className="toolbar" style={{ justifyContent: "space-between" }}>
-        <strong>Edit · {PROVIDER_LABELS[draft.provider]}</strong>
-        <button className="btn" onClick={onClose}>
+    <div className="editor-sheet">
+      <div className="sheet-head">
+        <strong>{PROVIDER_LABELS[draft.provider]}</strong>
+        <button className="btn ghost" onClick={onClose}>
           Close
         </button>
       </div>
 
       <div className="cap-row">
-        <span className={`badge ${caps.interactiveChat ? "ok" : "warn"}`}>
-          Chat via local CLI
-        </span>
-        <span className={`badge ${caps.usageReadOfficial ? "ok" : "warn"}`}>
-          Official usage (gated)
-        </span>
-        <span className="badge ok">Config on disk</span>
+        <span>Chat via local CLI</span>
+        <span>Usage APIs gated by account</span>
+        {caps.configReadWrite ? <span>Saved on disk</span> : null}
       </div>
 
-      <div className="form-grid" style={{ marginTop: 12 }}>
+      <div className="form-grid">
         <div>
           <label>Name</label>
           <input
