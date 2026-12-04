@@ -123,6 +123,37 @@ def test_codex_nofolder_forces_readonly(tmp_path: Path) -> None:
     assert "workspace-write" not in cmd
 
 
+def test_codex_json_stream_flag(tmp_path: Path) -> None:
+    binary = tmp_path / "codex"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    plain = codex.build_command(
+        "hello",
+        config={
+            "settings": {"cliPath": str(binary)},
+            "workspacePath": str(tmp_path),
+        },
+    )
+    assert "--json" not in plain
+    streamed = codex.build_command(
+        "hello",
+        config={
+            "settings": {"cliPath": str(binary)},
+            "workspacePath": str(tmp_path),
+        },
+        json_stream=True,
+    )
+    assert "--json" in streamed
+    via_settings = codex.build_command(
+        "hello",
+        config={
+            "settings": {"cliPath": str(binary), "outputFormat": "json"},
+            "workspacePath": str(tmp_path),
+        },
+    )
+    assert "--json" in via_settings
+
+
 def test_cursor_command_uses_print(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

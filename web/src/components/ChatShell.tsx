@@ -22,6 +22,39 @@ import { MarkdownMessage } from "./MarkdownMessage";
 import { ModelPicker } from "./ModelPicker";
 import { WorkspaceFolderPicker } from "./WorkspaceFolderPicker";
 
+/** Collapsible thinking/reasoning block shared by live stream + persisted messages. */
+function ThinkingBlock({
+  text,
+  open,
+  onOpenChange,
+  defaultOpen = false,
+}: {
+  text: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  defaultOpen?: boolean;
+}) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const isControlled = open !== undefined;
+  const shown = isControlled ? open : uncontrolledOpen;
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  return (
+    <details
+      className="thinking-block"
+      open={shown}
+      onToggle={(e) => {
+        const next = (e.target as HTMLDetailsElement).open;
+        if (isControlled) onOpenChange?.(next);
+        else setUncontrolledOpen(next);
+      }}
+    >
+      <summary>Thinking</summary>
+      <pre className="thinking-body">{trimmed}</pre>
+    </details>
+  );
+}
+
 interface Props {
   config: AgentConfiguration | null;
   usage: UsageSnapshot | null;
@@ -281,6 +314,8 @@ export function ChatShell({
             const text = String(event.text || "");
             if (!text) return;
             setStreamStatus(null);
+            // Collapse thinking once the visible reply starts streaming.
+            setThinkingOpen(false);
             setStreamDraft((prev) =>
               event.replace ? text : `${prev}${text}`,
             );
@@ -521,7 +556,12 @@ export function ChatShell({
               {m.kind === "harness_switch" ? (
                 <span className="switch-note">{m.content}</span>
               ) : m.role === "assistant" || m.role === "user" ? (
-                <MarkdownMessage content={m.content} />
+                <>
+                  {m.role === "assistant" && m.thinking ? (
+                    <ThinkingBlock text={m.thinking} defaultOpen={false} />
+                  ) : null}
+                  <MarkdownMessage content={m.content} />
+                </>
               ) : (
                 m.content
               )}
@@ -531,16 +571,11 @@ export function ChatShell({
         {sendingId && config?.id === sendingId ? (
           <div className="bubble assistant working" aria-live="polite">
             {streamThinking ? (
-              <details
-                className="thinking-block"
+              <ThinkingBlock
+                text={streamThinking}
                 open={thinkingOpen}
-                onToggle={(e) =>
-                  setThinkingOpen((e.target as HTMLDetailsElement).open)
-                }
-              >
-                <summary>Thinking</summary>
-                <pre className="thinking-body">{streamThinking}</pre>
-              </details>
+                onOpenChange={setThinkingOpen}
+              />
             ) : null}
             {streamDraft ? (
               <MarkdownMessage content={streamDraft} className="stream-draft" />

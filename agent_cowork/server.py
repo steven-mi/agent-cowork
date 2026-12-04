@@ -619,6 +619,7 @@ def create_app() -> FastAPI:
                     (final or {}).get("error")
                     or "Harness returned an empty reply."
                 )
+            thinking = str((final or {}).get("thinking") or "").strip() or None
             usage_raw = (final or {}).get("usage")
             usage_fields = normalize_usage_fields(
                 usage_raw if isinstance(usage_raw, dict) else None
@@ -629,6 +630,7 @@ def create_app() -> FastAPI:
                 content=reply,
                 provider=provider,
                 kind="chat",
+                thinking=thinking,
                 tokens_in=usage_fields.get("tokensIn"),
                 tokens_out=usage_fields.get("tokensOut"),
                 spent=usage_fields.get("spent"),

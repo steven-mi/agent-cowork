@@ -56,3 +56,57 @@ def test_antigravity_result_usage() -> None:
     usage = [e for e in events if e.get("type") == "usage"]
     assert usage and usage[0]["tokensIn"] == 3 and usage[0]["tokensOut"] == 7
 
+
+def test_antigravity_thinking_step_deltas() -> None:
+    events = parse_stream_line(
+        '{"event":"step_update","step_update":{"step_type":"thinking",'
+        '"state":"ACTIVE","text_delta":"Plan…"}}'
+    )
+    assert events == [{"type": "thinking", "text": "Plan…"}]
+
+
+def test_cursor_thinking_deltas_skip_empty() -> None:
+    filled = parse_stream_line(
+        '{"type":"thinking","subtype":"delta","text":"Consider options"}'
+    )
+    assert filled == [{"type": "thinking", "text": "Consider options"}]
+    empty = parse_stream_line(
+        '{"type":"thinking","subtype":"delta","text":""}'
+    )
+    assert empty == []
+    done = parse_stream_line('{"type":"thinking","subtype":"completed"}')
+    assert done == [
+        {"type": "status", "phase": "thinking", "detail": "Thinking…"}
+    ]
+
+
+def test_codex_reasoning_and_agent_message_items() -> None:
+    line = (
+        '{"type":"turn.started"}'
+        '{"type":"item.completed","item":{"id":"item_0","type":"reasoning",'
+        '"text":"Plan the answer"}}'
+        '{"type":"item.completed","item":{"id":"item_1","type":"agent_message",'
+        '"text":"Hello world"}}'
+        '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":4,'
+        '"reasoning_output_tokens":2}}'
+    )
+    events = parse_stream_line(line)
+    thinking = [e for e in events if e.get("type") == "thinking"]
+    deltas = [e for e in events if e.get("type") == "delta"]
+    usage = [e for e in events if e.get("type") == "usage"]
+    assert thinking == [
+        {"type": "thinking", "text": "Plan the answer", "block": True}
+    ]
+    assert any(e.get("replace") and e.get("text") == "Hello world" for e in deltas)
+    assert usage and usage[0]["tokensIn"] == 10 and usage[0]["tokensOut"] == 4
+    assert extract_final_text_from_stream(line) == "Hello world"
+
+
+def test_codex_item_type_alias() -> None:
+    """Older Codex builds used item_type instead of type."""
+    events = parse_stream_line(
+        '{"type":"item.completed","item":{"id":"i","item_type":"reasoning",'
+        '"text":"Why"}}'
+    )
+    assert events == [{"type": "thinking", "text": "Why", "block": True}]
+

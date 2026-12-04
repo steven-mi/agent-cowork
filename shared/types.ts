@@ -390,6 +390,8 @@ export interface ChatMessage {
   createdAt: string;
   provider?: ProviderKind | string | null;
   kind?: ChatMessageKind | string;
+  /** Model thinking/reasoning text when the harness exposed it. */
+  thinking?: string;
   /** Per-turn token totals from stream adapters when present. */
   tokensIn?: number;
   tokensOut?: number;
