@@ -341,6 +341,7 @@ export default function App() {
               enabledProviders={enabledProviders}
               activeWorkspacePath={state.meta.activeWorkspacePath}
               harnessModels={state.meta.harnessModels}
+              harnessModes={state.meta.harnessModes}
               onHarnessChange={setHarness}
               onOpenSettings={openSettings}
               onOpenUsage={(provider) => openUsage(provider)}

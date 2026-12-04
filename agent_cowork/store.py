@@ -65,6 +65,7 @@ def empty_state() -> dict[str, Any]:
             "reusedProviders": [],
             "activeWorkspacePath": None,
             "harnessModels": {},
+            "harnessModes": {},
             "createdAt": t,
             "updatedAt": t,
         },
@@ -88,8 +89,14 @@ def _prune_unsupported_providers(state: dict[str, Any]) -> dict[str, Any]:
         for k, v in dict(meta.get("harnessModels") or {}).items()
         if k in SUPPORTED_PROVIDERS
     }
+    harness_modes = {
+        k: v
+        for k, v in dict(meta.get("harnessModes") or {}).items()
+        if k in SUPPORTED_PROVIDERS
+    }
     meta["reusedProviders"] = reused
     meta["harnessModels"] = harness_models
+    meta["harnessModes"] = harness_modes
     return {**state, "meta": meta, "configurations": configs}
 
 
@@ -203,6 +210,8 @@ def retarget_configuration_provider(
 
     remembered = remembered_harness_model(provider, state)
     next_cfg = apply_model_to_configuration(next_cfg, remembered)
+    remembered_mode = remembered_harness_mode(provider, state)
+    next_cfg = apply_mode_to_configuration(next_cfg, remembered_mode)
     if _is_default_named(next_cfg) or prev_provider != provider:
         # Keep custom chat titles; refresh default/imported names to the new harness.
         if _is_default_named(next_cfg) or (
@@ -281,6 +290,57 @@ def apply_model_to_configuration(
     return next_cfg
 
 
+def remembered_harness_mode(provider: str, state: dict[str, Any] | None = None) -> str | None:
+    """Last agent mode picked for a harness, or None for the adapter default."""
+    from .modes import normalize_mode_for_storage, resolve_mode
+
+    root = state if state is not None else load_state()
+    modes = (root.get("meta") or {}).get("harnessModes") or {}
+    raw = modes.get(provider)
+    if raw is not None:
+        return normalize_mode_for_storage(provider, str(raw))
+    profile = find_configuration_for_provider(provider, state=root)
+    if profile is not None:
+        return resolve_mode(profile)
+    return None
+
+
+def set_harness_mode(provider: str, mode: str | None) -> dict[str, Any]:
+    """Persist the chosen agent mode for a harness and return updated state."""
+    from .modes import normalize_mode_for_storage
+
+    if provider not in SUPPORTED_PROVIDERS:
+        raise ValueError(f"unsupported provider: {provider}")
+    state = load_state()
+    meta = dict(state.get("meta") or {})
+    harness_modes = dict(meta.get("harnessModes") or {})
+    value = normalize_mode_for_storage(provider, mode)
+    if value is None:
+        harness_modes.pop(provider, None)
+    else:
+        harness_modes[provider] = value
+    meta["harnessModes"] = harness_modes
+    state["meta"] = meta
+    save_state(state)
+    return state
+
+
+def apply_mode_to_configuration(
+    config: dict[str, Any], mode: str | None
+) -> dict[str, Any]:
+    """Set or clear ``config['mode']`` and keep settings keys in sync."""
+    from .modes import normalize_mode_for_storage, sync_mode_settings
+
+    next_cfg = dict(config)
+    provider = str(next_cfg.get("provider") or "")
+    stored = normalize_mode_for_storage(provider, mode)
+    if stored is None:
+        next_cfg.pop("mode", None)
+    else:
+        next_cfg["mode"] = stored
+    return sync_mode_settings(next_cfg)
+
+
 def default_configuration_name(provider: str) -> str:
     return f"{PROVIDER_LABELS.get(provider, provider)} config"
 
@@ -314,6 +374,13 @@ def create_blank_configuration(
     remembered = remembered_harness_model(provider)
     if remembered:
         config["model"] = remembered
+    remembered_mode = remembered_harness_mode(provider)
+    if remembered_mode:
+        config = apply_mode_to_configuration(config, remembered_mode)
+    else:
+        from .modes import sync_mode_settings
+
+        config = sync_mode_settings(config)
     return config
 
 
@@ -624,6 +691,10 @@ def upsert_configuration(config: dict[str, Any]) -> dict[str, Any]:
         next_cfg.pop("model", None)
     else:
         next_cfg["model"] = value
+    # Normalize agent mode + keep settings.mode / permissionMode aligned.
+    from .modes import sync_mode_settings
+
+    next_cfg = sync_mode_settings(next_cfg)
     if "enabled" not in next_cfg:
         next_cfg["enabled"] = True
     provider = str(next_cfg.get("provider") or "")
@@ -654,6 +725,19 @@ def upsert_configuration(config: dict[str, Any]) -> dict[str, Any]:
     else:
         next_cfg.setdefault("createdAt", _now())
         configs.append(next_cfg)
+    # Mirror mode onto meta.harnessModes (same pattern as set_harness_mode).
+    if provider in SUPPORTED_PROVIDERS:
+        from .modes import resolve_mode
+
+        meta = dict(state.get("meta") or {})
+        harness_modes = dict(meta.get("harnessModes") or {})
+        stored_mode = resolve_mode(next_cfg)
+        if stored_mode is None:
+            harness_modes.pop(provider, None)
+        else:
+            harness_modes[provider] = stored_mode
+        meta["harnessModes"] = harness_modes
+        state["meta"] = meta
     save_state(state)
     if created:
         # Lazy import avoids circular import with sessions → store.

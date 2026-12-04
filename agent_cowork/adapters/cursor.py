@@ -159,18 +159,26 @@ def build_command(
         cmd.extend(["--output-format", fmt])
     cmd = append_model_flag(cmd, cfg)
 
+    from agent_cowork.modes import resolve_mode
+
     conversation_only = is_conversation_only(cfg)
+    # Official: --mode plan|ask; agent is the default when the flag is omitted.
+    mode = resolve_mode({**cfg, "provider": "cursor"})
     if conversation_only:
         # Ask + sandbox against empty temp workspace; never --force.
+        # No-folder always forces ask for safety (overrides plan/agent).
         if _supports(binary, "--mode"):
             cmd.extend(["--mode", "ask"])
         if _supports(binary, "--sandbox"):
             cmd.extend(["--sandbox", "enabled"])
-    elif settings.get("force", True) and (
-        _supports(binary, "--force") or _supports(binary, "-f")
-    ):
-        # Auto-approve tool use when a project folder is selected.
-        cmd.append("--force")
+    else:
+        if mode in {"plan", "ask"} and _supports(binary, "--mode"):
+            cmd.extend(["--mode", mode])
+        elif settings.get("force", True) and (
+            _supports(binary, "--force") or _supports(binary, "-f")
+        ):
+            # Auto-approve tool use when a project folder is selected (agent mode).
+            cmd.append("--force")
 
     if (
         fmt in {"stream-json", "streaming-json"}

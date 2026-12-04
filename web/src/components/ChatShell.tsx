@@ -14,11 +14,14 @@ import type {
 } from "../../../shared/types";
 import {
   PROVIDER_LABELS,
+  modeForStorage,
+  normalizeHarnessModeId,
   normalizeHarnessModelId,
 } from "../../../shared/types";
 import { formatWorkspacePath } from "../lib/workspace";
 import { HarnessLogo } from "./HarnessLogo";
 import { MarkdownMessage } from "./MarkdownMessage";
+import { ModePicker } from "./ModePicker";
 import { ModelPicker } from "./ModelPicker";
 import { WorkspaceFolderPicker } from "./WorkspaceFolderPicker";
 
@@ -67,6 +70,8 @@ interface Props {
   activeWorkspacePath?: string | null;
   /** Last-picked model per harness (from app meta). */
   harnessModels?: Partial<Record<ProviderKind, string>>;
+  /** Last-picked agent mode per harness (from app meta). */
+  harnessModes?: Partial<Record<ProviderKind, string>>;
   onOpenSettings?: () => void;
   /** Open Usage analytics for this harness (or overview). */
   onOpenUsage?: (provider?: ProviderKind | null) => void;
@@ -87,6 +92,7 @@ export function ChatShell({
   enabledProviders,
   activeWorkspacePath = null,
   harnessModels = {},
+  harnessModes = {},
   onOpenSettings,
   onOpenUsage,
   onSessionUpdated,
@@ -101,6 +107,7 @@ export function ChatShell({
   const sending = sendingId != null;
   const [switching, setSwitching] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
+  const [modeSaving, setModeSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [streamStatus, setStreamStatus] = useState<string | null>(null);
   const [streamDraft, setStreamDraft] = useState("");
@@ -193,6 +200,9 @@ export function ChatShell({
   const activeModel = normalizeHarnessModelId(
     activeProvider ? harnessModels[activeProvider] : undefined,
   );
+  const activeMode = activeProvider
+    ? normalizeHarnessModeId(activeProvider, harnessModes[activeProvider])
+    : "adapter";
 
   function clearPendingHarness() {
     pendingHarnessRef.current = null;
@@ -264,6 +274,24 @@ export function ChatShell({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setModelSaving(false);
+    }
+  }
+
+  async function selectMode(modeId: string) {
+    if (!activeProvider || modeSaving) return;
+    setModeSaving(true);
+    setError(null);
+    try {
+      await api.setHarnessMode(
+        activeProvider,
+        modeForStorage(activeProvider, modeId),
+        config?.id,
+      );
+      onSessionUpdated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setModeSaving(false);
     }
   }
 
@@ -648,7 +676,7 @@ export function ChatShell({
                     key={p}
                     type="button"
                     className={`harness-chip ${active ? "active" : ""}`}
-                    disabled={switching || modelSaving}
+                    disabled={switching || modelSaving || modeSaving}
                     onClick={() => void selectHarness(p)}
                   >
                     <HarnessLogo
@@ -662,12 +690,20 @@ export function ChatShell({
               })}
             </div>
             {activeProvider ? (
-              <ModelPicker
-                provider={activeProvider}
-                model={activeModel}
-                disabled={switching || modelSaving}
-                onChange={(id) => void selectModel(id)}
-              />
+              <div className="composer-pickers">
+                <ModePicker
+                  provider={activeProvider}
+                  mode={activeMode}
+                  disabled={switching || modelSaving || modeSaving}
+                  onChange={(id) => void selectMode(id)}
+                />
+                <ModelPicker
+                  provider={activeProvider}
+                  model={activeModel}
+                  disabled={switching || modelSaving || modeSaving}
+                  onChange={(id) => void selectModel(id)}
+                />
+              </div>
             ) : null}
           </div>
 

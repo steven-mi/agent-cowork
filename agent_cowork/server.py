@@ -33,8 +33,10 @@ from .sessions import (
 )
 from .model_cache import get_all_harness_models, get_harness_models
 from .models import HARNESS_MODEL_CLI
+from .modes import HARNESS_MODE_CLI, modes_for_provider
 from .store import (
     SUPPORTED_PROVIDERS,
+    apply_mode_to_configuration,
     apply_model_to_configuration,
     clear_secret,
     complete_first_run,
@@ -47,8 +49,10 @@ from .store import (
     harness_budget_summary,
     harness_overview,
     load_state,
+    remembered_harness_mode,
     remembered_harness_model,
     secret_present,
+    set_harness_mode,
     set_harness_model,
     set_secret,
     update_active_workspace,
@@ -122,6 +126,12 @@ class SwitchHarnessBody(BaseModel):
 class HarnessModelBody(BaseModel):
     provider: str
     model: str | None = None
+    configurationId: str | None = None
+
+
+class HarnessModeBody(BaseModel):
+    provider: str
+    mode: str | None = None
     configurationId: str | None = None
 
 
@@ -746,6 +756,56 @@ def create_app() -> FastAPI:
             "model": remembered_harness_model(body.provider, state),
             "harnessModels": (state.get("meta") or {}).get("harnessModels") or {},
             "configuration": config_out,
+        }
+
+    @app.get("/api/harness-modes/{provider}")
+    def harness_modes_for_provider(provider: str) -> dict[str, Any]:
+        if provider not in SUPPORTED_PROVIDERS:
+            raise HTTPException(400, "unsupported provider")
+        cli = HARNESS_MODE_CLI.get(provider) or {
+            "flag": None,
+            "wired": False,
+            "reason": "Unknown harness",
+        }
+        return {
+            "provider": provider,
+            "options": modes_for_provider(provider),
+            "cli": cli,
+            "selected": remembered_harness_mode(provider),
+        }
+
+    @app.put("/api/harness-modes")
+    def harness_modes_put(body: HarnessModeBody) -> dict[str, Any]:
+        if body.provider not in SUPPORTED_PROVIDERS:
+            raise HTTPException(400, "unsupported provider")
+        cli = HARNESS_MODE_CLI.get(body.provider) or {}
+        if not cli.get("wired"):
+            # Persist nothing for harnesses without a mode flag (Codex).
+            state = load_state()
+            return {
+                "ok": True,
+                "provider": body.provider,
+                "mode": None,
+                "harnessModes": (state.get("meta") or {}).get("harnessModes") or {},
+                "configuration": None,
+                "cli": cli,
+            }
+        state = set_harness_mode(body.provider, body.mode)
+        config_out: dict[str, Any] | None = None
+        profile = find_configuration_for_provider(body.provider, state=state)
+        if body.configurationId and profile is None:
+            raise HTTPException(404, "Configuration not found")
+        if profile is not None:
+            next_cfg = apply_mode_to_configuration(profile, body.mode)
+            config_out = upsert_configuration(next_cfg)
+            state = load_state()
+        return {
+            "ok": True,
+            "provider": body.provider,
+            "mode": remembered_harness_mode(body.provider, state),
+            "harnessModes": (state.get("meta") or {}).get("harnessModes") or {},
+            "configuration": config_out,
+            "cli": cli,
         }
 
     @app.post("/api/sessions/{configuration_id}/switch-harness")

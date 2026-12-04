@@ -44,13 +44,18 @@ def build_command(
         cmd.append("--include-partial-messages")
     cmd = append_model_flag(cmd, cfg)
 
+    from agent_cowork.modes import resolve_mode
+
+    # Prefer explicit profile mode; otherwise keep folder-aware defaults.
+    permission = resolve_mode({**cfg, "provider": "claude-code"})
     if is_conversation_only(cfg):
         # Official: empty --tools disables built-in tools (conversation-only).
         cmd.extend(["--tools", ""])
-        permission = str(settings.get("permissionMode") or "dontAsk").strip()
-    else:
+        if not permission:
+            permission = "dontAsk"
+    elif not permission:
         # Avoid interactive permission prompts for local chat turns.
-        permission = str(settings.get("permissionMode") or "bypassPermissions").strip()
+        permission = "bypassPermissions"
     if permission:
         cmd.extend(["--permission-mode", permission])
     cmd.append(prompt)

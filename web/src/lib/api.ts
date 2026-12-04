@@ -9,6 +9,8 @@ import type {
   ChatSessionSummary,
   CliStatus,
   HarnessBudgetSummary,
+  HarnessModeCliMeta,
+  HarnessModeOption,
   HarnessModelDiscovery,
   HarnessOverview,
   HostIdentity,
@@ -323,4 +325,31 @@ export const api = {
       `/api/harness-models/${encodeURIComponent(provider)}/refresh`,
       { method: "POST" },
     ),
+  setHarnessMode: (
+    provider: ProviderKind,
+    mode: string | null,
+    configurationId?: string,
+  ) =>
+    request<{
+      ok: boolean;
+      provider: ProviderKind;
+      mode: string | null;
+      harnessModes: Partial<Record<ProviderKind, string>>;
+      configuration?: AgentConfiguration | null;
+      cli?: HarnessModeCliMeta;
+    }>("/api/harness-modes", {
+      method: "PUT",
+      body: JSON.stringify({
+        provider,
+        mode,
+        configurationId: configurationId ?? null,
+      }),
+    }),
+  harnessModes: (provider: ProviderKind) =>
+    request<{
+      provider: ProviderKind;
+      options: HarnessModeOption[];
+      cli: HarnessModeCliMeta;
+      selected?: string | null;
+    }>(`/api/harness-modes/${encodeURIComponent(provider)}`),
 };
