@@ -2,7 +2,7 @@
 
 Harnesses are becoming commodities; power users want to optimize for price. **Agent Cowork** bridges that gap — use all your powerful agents, cross-compatible with each other, in a single tool for your project.
 
-A local CLI (`uad` / `agent-cowork`) that serves a browser UI for **Claude Code**, **OpenAI Codex**, **Cursor**, and **Google Antigravity** on your machine.
+A CLI (`uad` / `agent-cowork`) that serves a browser UI for **Claude Code**, **OpenAI Codex**, **Cursor**, and **Google Antigravity** on the host where you install it.
 
 ## Recommended setup
 
@@ -12,11 +12,9 @@ Run Agent Cowork on an always-on machine (e.g. a Mac Mini) and open the UI from 
 
 - **Unified chat** across Claude Code, Codex, Cursor, and Antigravity
 - **Budgets** — keep spending visible while you switch harnesses
-- **Session history** — chats persist locally; switch harnesses without losing the thread
+- **Session history** — chats persist on the host; switch harnesses without losing the thread
 - **Workspaces & projects** — open folders and keep recent work close at hand
 - **Search** — find past messages and jump straight to them
-
-Runs locally (not Electron, not a remote-only web app for v1). Data stays under `~/.agent-cowork/`.
 
 ## Install & run
 
@@ -26,7 +24,7 @@ Requires [uv](https://docs.astral.sh/uv/). No separate npm step — the UI ships
 uvx --from git+https://github.com/steven-mi/agent-cowork uad serve
 ```
 
-Opens **http://127.0.0.1:8787**. Useful flags: `--no-open`, `--port 8787`, `--host 127.0.0.1`.
+Opens **http://127.0.0.1:8787** on the host (localhost-only by default). Useful flags: `--no-open`, `--port 8787`, `--host …`. For other devices, use Tailscale as in the [recommended setup](docs/RECOMMENDED_SETUP.md).
 
 **Install uv first** (macOS / Linux), then the same command:
 
