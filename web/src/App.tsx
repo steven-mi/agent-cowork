@@ -396,6 +396,23 @@ export default function App() {
                 // Refresh session usage when a turn finishes.
                 if (!working) setUsageRefreshKey((n) => n + 1);
               }}
+              onChatCreated={(created) => {
+                // Select immediately so the composer stays bound while refresh
+                // catches up — create-on-send already has the id in flight.
+                setState((prev) => {
+                  if (!prev) return prev;
+                  const exists = prev.configurations.some(
+                    (c) => c.id === created.id,
+                  );
+                  if (exists) return prev;
+                  return {
+                    ...prev,
+                    configurations: [...prev.configurations, created],
+                  };
+                });
+                goChat(created.id);
+                void refresh();
+              }}
               focusMessageId={focusMessageId}
             />
             <BudgetPanel
