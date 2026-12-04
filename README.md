@@ -8,6 +8,16 @@ Harnesses are becoming commodities; power users want to optimize for price. **Ag
 
 A CLI (`uad` / `agent-cowork`) that serves a browser UI for **Claude Code**, **OpenAI Codex**, **Cursor**, and **Google Antigravity** on the host where you install it.
 
+## Demo
+
+Sidebar, search (Ctrl+K), project folder picker, and harness switching:
+
+https://github.com/steven-mi/agent-cowork/blob/main/docs/demo.mp4
+
+<video src="docs/demo.mp4" controls width="720" title="Agent Cowork UI demo"></video>
+
+[Watch the demo video](docs/demo.mp4)
+
 ## Recommended setup
 
 Run Agent Cowork on an always-on machine (e.g. a Mac Mini) and open the UI from every device over Tailscale. See **[docs/RECOMMENDED_SETUP.md](docs/RECOMMENDED_SETUP.md)** for the short walkthrough (localhost vs Tailscale bind included).
