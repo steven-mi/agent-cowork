@@ -1,0 +1,177 @@
+# Development
+
+Contributor guide for **Agent Cowork** (CLI: `uad` / `agent-cowork`, Python package: `agent-cowork`, import: `unified_agent_desktop`).
+
+For install/run as a user, see the [README](../README.md).  
+For the always-on host + Tailscale layout, see [RECOMMENDED_SETUP.md](RECOMMENDED_SETUP.md).
+
+## Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) (Python env + packaging)
+- Node.js + npm (React / Vite UI)
+- Python ≥ 3.11 (pulled in by uv)
+
+## Local setup
+
+```bash
+git clone https://github.com/steven-mi/agent-cowork.git
+cd agent-cowork
+uv sync                         # create .venv + install the package
+```
+
+### Hot reload (`uad dev`)
+
+One command starts the FastAPI backend and the Vite UI (proxies `/api`):
+
+```bash
+uv run uad dev                  # UI http://127.0.0.1:5173  ·  API :8787
+```
+
+Useful flags: `--port`, `--ui-port`, `--no-open`.
+
+### Production mode from a checkout
+
+Builds the frontend if needed, then serves API + static assets:
+
+```bash
+uv run uad serve                # http://127.0.0.1:8787
+# aliases:
+uv run uad prod
+uv run uad serve --build        # force npm install + npm run build first
+```
+
+After `uv sync`, the console script is also on the venv PATH:
+
+```bash
+source .venv/bin/activate
+uad dev
+uad serve
+```
+
+### Data locations
+
+- App data & encrypted secrets: `~/.agent-cowork/` (override with `UAD_DATA_DIR`)
+- Chat transcripts: `~/.agent-cowork/sessions/*.json` (same override)
+- If the checkout is not discoverable automatically, set `UAD_REPO_ROOT` to the repo path
+
+## Frontend (Vite / React)
+
+| Path | Role |
+| --- | --- |
+| `web/` | Vite + React app |
+| `web/vite.config.ts` | Dev server (proxies `/api` → `:8787`); build output → `src/unified_agent_desktop/static` |
+| `shared/types.ts` | Shared types between UI and backend contracts |
+| `package.json` | `npm run dev` / `npm run build` / `npm run typecheck` |
+
+Typical loop:
+
+```bash
+# terminal 1 — API only (optional if you prefer splitting from `uad dev`)
+uv run uad serve --no-open --port 8787
+# terminal 2
+npm install
+npm run dev                     # http://127.0.0.1:5173
+```
+
+Prefer `uv run uad dev` when you want both processes from one command.
+
+## Packaging (`hatch_build`)
+
+The wheel must embed the built UI so customers never need npm:
+
+```bash
+uv sync
+uv run uad serve --build        # ensure static UI is in the wheel tree
+uv build                        # dist/*.whl and dist/*.tar.gz
+uv publish --publish-url https://test.pypi.org/legacy/   # TestPyPI
+uv publish                                                   # PyPI (needs token)
+```
+
+`hatch_build.py` is a Hatch custom build hook:
+
+- If `src/unified_agent_desktop/static/index.html` + JS assets exist → no-op
+- Else, when Node/npm are available → runs `npm install && npm run build`
+- Else → fails the wheel build with a clear error
+
+Commit `src/unified_agent_desktop/static/**` so `uvx --from git+…` customers never need npm.
+
+Do **not** commit `.pypirc` or tokens. Create an API token at  
+https://pypi.org/manage/account/token/ (or TestPyPI). Use username `__token__`.
+
+### Package identity
+
+| | |
+| --- | --- |
+| **PyPI** | `agent-cowork` |
+| **Import** | `unified_agent_desktop` |
+| **Console scripts** | `uad`, `agent-cowork` |
+
+## Architecture overview
+
+```
+uad dev    →  Vite (hot reload) + FastAPI API
+uad serve  →  FastAPI (local APIs + packaged static UI)
+                ├── detect Claude / Codex / Cursor / Antigravity paths
+                ├── app-local configs + secrets
+                ├── chat sessions on disk (~/.agent-cowork/sessions)
+                └── spawn Antigravity via `agy -p` (other harnesses next)
+```
+
+Useful entry points:
+
+| Path | Role |
+| --- | --- |
+| `src/unified_agent_desktop/cli.py` | `uad` / `agent-cowork` entrypoint (`serve` / `dev`) |
+| `src/unified_agent_desktop/server.py` | FastAPI app + static UI |
+| `src/unified_agent_desktop/store.py` | Config / secrets persistence |
+| `src/unified_agent_desktop/sessions.py` | Chat history + search |
+| `src/unified_agent_desktop/adapters/` | Harness adapters (Antigravity first) |
+| `src/unified_agent_desktop/vendor_detect.py` | First-run vendor path detection |
+| `web/src/components/` | Chat shell, sidebar, search, budgets, settings |
+
+### Current product surface (for contributors)
+
+- First-run vendor config detect + explicit reuse prompt (no silent sync)
+- Config CRUD for Claude Code, Codex, Cursor, Antigravity
+- Bottom harness picker (New + recent history sidebar)
+- Local chat persistence (`/api/sessions…`)
+- Harness switch continuity (same transcript across harnesses)
+- Message search over past chats
+- Secrets encrypted on disk by the CLI
+- Stub budget panel (official Admin/Analytics later)
+- Antigravity adapter: `agy -p` command builder + optional oneshot spawn
+- Other harnesses: chat UI present; live adapter replies not fully wired yet
+
+## Testing
+
+Python session / search tests:
+
+```bash
+uv sync
+uv run --with pytest pytest src/unified_agent_desktop/test_sessions.py
+```
+
+Frontend typecheck:
+
+```bash
+npm install
+npm run typecheck
+```
+
+Playwright is available as a devDependency for manual screenshot scripts under `scripts/`.
+
+## Contributing / PRs
+
+1. Branch from latest `main`.
+2. Keep customer-facing docs in `README.md`; put developer detail here.
+3. Prefer focused PRs (docs-only vs UI vs adapters).
+4. Before opening a PR:
+   - run the relevant tests / typecheck above
+   - if you change the UI, rebuild static assets (`uv run uad serve --build` or `npm run build`) and commit `src/unified_agent_desktop/static/**` when customers need the update
+5. Open a ready-for-review PR against `main` with a short summary of user-visible vs contributor-only changes.
+
+Issues: https://github.com/steven-mi/agent-cowork/issues
+
+## License
+
+MIT — see [`LICENSE`](../LICENSE).

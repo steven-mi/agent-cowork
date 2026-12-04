@@ -48,6 +48,7 @@ include = [
   "src/unified_agent_desktop",
   "web",
   "shared",
+  "docs",
   "package.json",
   "package-lock.json",
   "hatch_build.py",

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Frontend for Unified Agent Desktop (built into the Python package)",
+  "description": "Frontend for Agent Cowork (built into the Python package)",
   "scripts": {
     "dev": "vite --config web/vite.config.ts",
     "build": "tsc --noEmit -p web/tsconfig.json && vite build --config web/vite.config.ts",
