@@ -238,6 +238,13 @@ def search_messages(query: str, *, limit: int = 40) -> dict[str, Any]:
     if not root.is_dir():
         return {"query": q, "hits": []}
 
+    state = load_state()
+    configs_by_id = {
+        str(c.get("id")): c
+        for c in (state.get("configurations") or [])
+        if isinstance(c, dict) and c.get("id")
+    }
+
     for path in root.glob("*.json"):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -248,6 +255,7 @@ def search_messages(query: str, *, limit: int = 40) -> dict[str, Any]:
         cid = str(data.get("configurationId") or data.get("id") or path.stem)
         session = _normalize(data, cid)
         title = session.get("title") or "Chat"
+        workspace = (configs_by_id.get(cid) or {}).get("workspacePath")
         for message in session["messages"]:
             content = str(message.get("content") or "")
             match = pattern.search(content)
@@ -261,6 +269,7 @@ def search_messages(query: str, *, limit: int = 40) -> dict[str, Any]:
                     "messageId": message.get("id"),
                     "role": message.get("role"),
                     "provider": message.get("provider"),
+                    "workspacePath": workspace,
                     "snippet": _snippet(content, match),
                     "createdAt": message.get("createdAt"),
                 }
