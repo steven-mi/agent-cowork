@@ -37,8 +37,8 @@ PROVIDER_RUNNERS: dict[str, AdapterRunner] = {
     "antigravity": antigravity_run,
 }
 
-# Harnesses that speak NDJSON stream-json on stdout for live chat updates.
-_STREAM_JSON_PROVIDERS = frozenset({"claude-code", "cursor", "antigravity"})
+# Harnesses that speak NDJSON / JSONL on stdout for live chat updates.
+_STREAM_JSON_PROVIDERS = frozenset({"claude-code", "cursor", "antigravity", "codex"})
 
 
 def get_adapter_status(
@@ -143,7 +143,7 @@ def _build_stream_command(
             prompt, config=cfg, output_format="stream-json"
         )
     if provider == "codex":
-        return codex.build_command(prompt, config=cfg)
+        return codex.build_command(prompt, config=cfg, json_stream=True)
     return None
 
 
@@ -188,6 +188,7 @@ def stream_adapter(
 
     assembled = ""
     replaced = False
+    thinking_acc = ""
     stdout_buf: list[str] = []
     usage_acc: dict[str, Any] = {}
     use_stream_json = provider in _STREAM_JSON_PROVIDERS
@@ -199,6 +200,19 @@ def stream_adapter(
         for key in ("tokensIn", "tokensOut", "spent", "currency"):
             if key in parsed and parsed[key] is not None:
                 usage_acc[key] = parsed[key]
+
+    def _merge_thinking(parsed: dict[str, Any]) -> None:
+        nonlocal thinking_acc
+        text = str(parsed.get("text") or "")
+        if not text:
+            return
+        if parsed.get("replace"):
+            thinking_acc = text
+            return
+        # Discrete reasoning blocks (Codex items) get a newline; token deltas append.
+        if parsed.get("block") and thinking_acc and not thinking_acc.endswith("\n"):
+            thinking_acc += "\n"
+        thinking_acc += text
 
     if use_stream_json:
         for event in run_command_streaming(
@@ -231,6 +245,7 @@ def stream_adapter(
                                 "provider": provider,
                             }
                     elif parsed.get("type") == "thinking":
+                        _merge_thinking(parsed)
                         yield {**parsed, "provider": provider}
                     elif parsed.get("type") == "status":
                         yield {**parsed, "provider": provider}
@@ -273,6 +288,8 @@ def stream_adapter(
                 }
                 if usage_acc:
                     done["usage"] = dict(usage_acc)
+                if thinking_acc.strip():
+                    done["thinking"] = thinking_acc.strip()
                 yield done
                 return
         return

@@ -33,6 +33,34 @@ def test_append_and_persist(data_dir: Path) -> None:
     assert reloaded["messages"][0]["content"] == "hello persistence"
 
 
+def test_append_persists_thinking(data_dir: Path) -> None:
+    cfg = _make_config()
+    sessions.append_message(
+        cfg["id"], role="user", content="why?", provider="claude-code"
+    )
+    session = sessions.append_message(
+        cfg["id"],
+        role="assistant",
+        content="Because.",
+        provider="claude-code",
+        thinking="  Consider the premise…  ",
+    )
+    msg = session["messages"][-1]
+    assert msg["thinking"] == "Consider the premise…"
+    reloaded = sessions.load_session(cfg["id"])
+    assert reloaded is not None
+    assert reloaded["messages"][-1]["thinking"] == "Consider the premise…"
+    # Empty/whitespace thinking is omitted.
+    session2 = sessions.append_message(
+        cfg["id"],
+        role="assistant",
+        content="No thoughts.",
+        provider="claude-code",
+        thinking="   ",
+    )
+    assert "thinking" not in session2["messages"][-1]
+
+
 def test_harness_switch_keeps_history(data_dir: Path) -> None:
     cfg = _make_config("claude-code")
     sessions.append_message(

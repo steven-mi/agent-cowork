@@ -221,6 +221,7 @@ def append_message(
     content: str,
     provider: str | None = None,
     kind: str = "chat",
+    thinking: str | None = None,
     tokens_in: int | None = None,
     tokens_out: int | None = None,
     spent: float | None = None,
@@ -241,6 +242,9 @@ def append_message(
         "provider": provider or session.get("provider"),
         "kind": kind,
     }
+    thinking_text = (thinking or "").strip()
+    if thinking_text:
+        message["thinking"] = thinking_text
     if tokens_in is not None:
         message["tokensIn"] = int(tokens_in)
     if tokens_out is not None:

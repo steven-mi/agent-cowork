@@ -29,6 +29,7 @@ def build_command(
     prompt: str,
     *,
     config: dict[str, Any] | None = None,
+    json_stream: bool = False,
 ) -> list[str]:
     cfg = config or {}
     settings = cfg.get("settings") or {}
@@ -41,6 +42,12 @@ def build_command(
             str(settings.get("sandbox") or "workspace-write").strip() or "workspace-write"
         )
     cmd: list[str] = [binary, "exec", "--sandbox", sandbox]
+    # JSONL event stream (reasoning + agent_message items) for live chat.
+    want_json = json_stream or bool(settings.get("jsonStream")) or str(
+        settings.get("outputFormat") or ""
+    ).strip().lower() in {"json", "stream-json", "jsonl"}
+    if want_json:
+        cmd.append("--json")
     cmd = append_model_flag(cmd, cfg)
     cwd = resolve_run_cwd(cfg)
     # Outside a git repo Codex refuses unless this flag is set.

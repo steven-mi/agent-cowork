@@ -225,6 +225,73 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             events.append(usage_evt)
         return events
 
+    # Codex exec --json: item.*/turn.*/thread.* JSONL events.
+    if kind.startswith("item.") and isinstance(payload.get("item"), dict):
+        item = payload["item"]
+        item_type = str(item.get("type") or item.get("item_type") or "").lower()
+        text = item.get("text") or item.get("content")
+        if item_type in {"reasoning", "thinking", "thought"}:
+            if isinstance(text, str) and text:
+                # Discrete reasoning summaries — join with newlines in the accumulator.
+                events.append({"type": "thinking", "text": text, "block": True})
+            elif kind.endswith(".started") or kind.endswith(".updated"):
+                events.append(
+                    {"type": "status", "phase": "thinking", "detail": "Thinking…"}
+                )
+            return events
+        if item_type in {"agent_message", "assistant_message", "message"}:
+            if isinstance(text, str) and text.strip():
+                events.append(
+                    {"type": "delta", "text": text.strip(), "replace": True}
+                )
+            return events
+        if item_type in {
+            "command_execution",
+            "mcp_tool_call",
+            "file_change",
+            "web_search",
+            "todo_list",
+        }:
+            label = (
+                item.get("command")
+                or item.get("tool")
+                or item.get("server")
+                or item_type.replace("_", " ")
+            )
+            events.append(
+                {
+                    "type": "status",
+                    "phase": "tool",
+                    "detail": str(label)[:240],
+                }
+            )
+            return events
+        return events
+    if kind in {"thread.started", "turn.started"}:
+        return [
+            {
+                "type": "status",
+                "phase": "starting",
+                "detail": "Starting Codex…",
+            }
+        ]
+    if kind in {"turn.completed", "turn.failed"}:
+        usage_evt = _usage_event_from_mapping(payload)
+        if usage_evt:
+            events.append(usage_evt)
+        if kind == "turn.failed":
+            err = payload.get("error")
+            detail = ""
+            if isinstance(err, dict):
+                detail = str(err.get("message") or err.get("error") or "")
+            elif isinstance(err, str):
+                detail = err
+            if detail:
+                events.append(
+                    {"type": "status", "phase": "tool", "detail": detail[:240]}
+                )
+        return events
+
     # Cursor / Claude-style content deltas
     delta = payload.get("delta")
     if isinstance(delta, dict):
@@ -291,18 +358,20 @@ def parse_stream_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
         if usage_evt:
             events.append(usage_evt)
     elif "thinking" in kind or kind in {"reasoning", "thought"}:
-        detail = (
-            payload.get("thinking")
-            or payload.get("text")
-            or payload.get("content")
-            or "Thinking…"
-        )
-        if isinstance(detail, str) and detail and detail != "Thinking…":
+        # Cursor: {"type":"thinking","subtype":"delta"|"completed","text":"…"}
+        subtype = str(payload.get("subtype") or "").lower()
+        detail = payload.get("thinking")
+        if detail is None:
+            detail = payload.get("text")
+        if detail is None:
+            detail = payload.get("content")
+        if isinstance(detail, str) and detail:
             events.append({"type": "thinking", "text": detail})
-        else:
+        elif subtype in {"", "completed"} and detail is None:
             events.append(
-                {"type": "status", "phase": "thinking", "detail": str(detail)[:240]}
+                {"type": "status", "phase": "thinking", "detail": "Thinking…"}
             )
+        # Skip empty-string thinking deltas (some Cursor models emit them).
     elif "tool" in kind or kind in {"tool_use", "tool_call", "function_call"}:
         tool_use = payload.get("toolUse")
         tool_name = (
