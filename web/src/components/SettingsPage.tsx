@@ -1,6 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { PROVIDER_LABELS, type AgentConfiguration, type HostIdentity } from "../../../shared/types";
+import {
+  PROVIDER_LABELS,
+  type AgentConfiguration,
+  type HarnessOverviewRow,
+  type HostIdentity,
+  type ProviderKind,
+} from "../../../shared/types";
 
 interface Props {
   configs: AgentConfiguration[];
@@ -24,6 +30,24 @@ export function SettingsPage({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deduping, setDeduping] = useState(false);
   const [dedupeNote, setDedupeNote] = useState<string | null>(null);
+  const [harnesses, setHarnesses] = useState<HarnessOverviewRow[] | null>(null);
+  const [harnessBusy, setHarnessBusy] = useState<ProviderKind | null>(null);
+  const [harnessNote, setHarnessNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .harnessOverview()
+      .then((overview) => {
+        if (!cancelled) setHarnesses(overview.rows);
+      })
+      .catch(() => {
+        if (!cancelled) setHarnesses([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [configs]);
 
   async function deleteConfig(id: string, name: string) {
     if (!confirm(`Delete “${name}”?`)) return;
@@ -56,6 +80,25 @@ export function SettingsPage({
     }
   }
 
+  async function setupHarness(provider: ProviderKind) {
+    setHarnessBusy(provider);
+    setHarnessNote(null);
+    try {
+      const config = await api.createConfiguration(provider);
+      onStateRefresh();
+      onEditConfig(config.id);
+    } catch (err) {
+      setHarnessNote(err instanceof Error ? err.message : String(err));
+    } finally {
+      setHarnessBusy(null);
+    }
+  }
+
+  function openHarness(provider: ProviderKind) {
+    const match = configs.find((c) => c.provider === provider);
+    if (match) onEditConfig(match.id);
+  }
+
   return (
     <main className="settings-page">
       <header className="settings-top">
@@ -69,6 +112,59 @@ export function SettingsPage({
       </header>
 
       <div className="settings-body">
+        <section className="settings-section">
+          <h3>Harnesses</h3>
+          <p className="settings-lede">
+            Coding agents available in Agent Cowork. Enabled ones appear in the
+            chat harness selector.
+          </p>
+          <div className="settings-group">
+            {harnesses === null ? (
+              <p className="muted" style={{ padding: "14px 16px", margin: 0 }}>
+                Checking this Mac…
+              </p>
+            ) : (
+              <ul className="settings-harness-list">
+                {harnesses.map((row) => {
+                  const busy = harnessBusy === row.provider;
+                  return (
+                    <li key={row.provider} className="settings-harness-item">
+                      <button
+                        type="button"
+                        className="settings-harness-row"
+                        disabled={busy}
+                        onClick={() => {
+                          if (row.enabled) openHarness(row.provider);
+                          else void setupHarness(row.provider);
+                        }}
+                      >
+                        <span className="settings-harness-copy">
+                          <span className="name">{row.label}</span>
+                          <span className="detail">{row.detail}</span>
+                        </span>
+                        <span
+                          className={`settings-harness-status ${
+                            row.enabled ? "on" : "off"
+                          }`}
+                        >
+                          {busy
+                            ? "Setting up…"
+                            : row.enabled
+                              ? "Enabled"
+                              : "Not enabled"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          {harnessNote ? (
+            <p className="muted settings-dedupe-note">{harnessNote}</p>
+          ) : null}
+        </section>
+
         <section className="settings-section">
           <h3>This computer</h3>
           <p className="settings-lede">
@@ -116,7 +212,8 @@ export function SettingsPage({
           <div className="settings-group">
             {configs.length === 0 ? (
               <p className="muted" style={{ padding: "14px 16px", margin: 0 }}>
-                No configurations yet. Use New in the sidebar.
+                No configurations yet. Enable a harness above, or use New in the
+                sidebar.
               </p>
             ) : (
               <ul className="settings-config-list">

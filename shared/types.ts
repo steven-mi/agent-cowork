@@ -246,6 +246,26 @@ export interface HarnessBudgetSummary {
   rows: HarnessBudgetRow[];
 }
 
+/** Settings overview row — one entry per supported harness. */
+export interface HarnessOverviewRow {
+  provider: ProviderKind;
+  label: string;
+  /** True when at least one app configuration exists for this harness. */
+  enabled: boolean;
+  configCount: number;
+  /** Vendor config / CLI found on this machine. */
+  detected: boolean;
+  /** Chosen during first-run reuse. */
+  reusedOnFirstRun: boolean;
+  /** Quiet secondary line under the status (paths / profile count). */
+  detail: string;
+}
+
+export interface HarnessOverview {
+  firstRunCompleted: boolean;
+  rows: HarnessOverviewRow[];
+}
+
 export type ChatRole = "user" | "assistant" | "system";
 
 export type ChatMessageKind = "chat" | "harness_switch";
@@ -321,6 +341,19 @@ export const PROVIDER_ORDER: ProviderKind[] = [
   ...CORE_HARNESSES,
   "antigravity",
 ];
+
+/** Providers that currently have an app configuration (enabled for chat). */
+export function enabledProvidersFromConfigs(
+  configs: readonly AgentConfiguration[],
+): ProviderKind[] {
+  const out: ProviderKind[] = [];
+  for (const provider of PROVIDER_ORDER) {
+    if (configs.some((c) => c.provider === provider && c.enabled !== false)) {
+      out.push(provider);
+    }
+  }
+  return out;
+}
 
 export const PROVIDER_CAPABILITIES: Record<ProviderKind, ProviderCapabilities> =
   {

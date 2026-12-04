@@ -19,6 +19,7 @@ PROVIDER_LABELS = {
 
 SUPPORTED_PROVIDERS = set(PROVIDER_LABELS)
 CORE_PROVIDERS = ("claude-code", "codex", "cursor")
+ALL_PROVIDERS = (*CORE_PROVIDERS, "antigravity")
 
 
 def _now() -> str:
@@ -491,24 +492,103 @@ def usage_stub(configuration_id: str) -> dict[str, Any]:
 
 
 def harness_budget_summary() -> dict[str, Any]:
+    """Usage rows only for harnesses the user has configured/enabled."""
     state = load_state()
     configs = state.get("configurations") or []
-    present = {c.get("provider") for c in configs if c.get("provider")}
-    providers: list[str] = list(CORE_PROVIDERS)
-    if "antigravity" in present:
-        providers.append("antigravity")
+    present = {
+        str(c.get("provider"))
+        for c in configs
+        if isinstance(c, dict)
+        and c.get("provider")
+        and c.get("enabled", True) is not False
+    }
     rows: list[dict[str, Any]] = []
-    for provider in providers:
+    for provider in ALL_PROVIDERS:
+        if provider not in present:
+            continue
         label = PROVIDER_LABELS.get(provider, provider)
-        is_present = provider in present
-        pct = _stable_stub_percent(f"envelope:{provider}", 12, 64) if is_present else 0
+        pct = _stable_stub_percent(f"envelope:{provider}", 12, 64)
         rows.append(
             {
                 "provider": provider,
                 "label": label,
                 "percentUsed": pct,
-                "present": is_present,
+                "present": True,
                 "source": "stub",
             }
         )
     return {"asOf": _now(), "rows": rows}
+
+
+def _harness_detail(
+    *,
+    enabled: bool,
+    config_count: int,
+    detected: bool,
+    reused: bool,
+) -> str:
+    """Quiet secondary line for the Settings harness overview."""
+    if enabled:
+        parts: list[str] = []
+        if reused:
+            parts.append("Imported at first run")
+        elif detected:
+            parts.append("Detected on this Mac")
+        if config_count == 1:
+            parts.append("1 profile")
+        elif config_count > 1:
+            parts.append(f"{config_count} profiles")
+        return " · ".join(parts) if parts else "Ready"
+    if detected:
+        return "Detected — not set up yet"
+    return "Not set up on this Mac"
+
+
+def harness_overview() -> dict[str, Any]:
+    """All supported harnesses with Enabled / Not enabled for Settings."""
+    state = load_state()
+    meta = state.get("meta") or {}
+    configs = [
+        c
+        for c in (state.get("configurations") or [])
+        if isinstance(c, dict) and c.get("provider")
+    ]
+    reused = {
+        str(p)
+        for p in (meta.get("reusedProviders") or [])
+        if isinstance(p, str) and p
+    }
+    hits = {str(h["provider"]): h for h in detect_vendor_configs() if h.get("provider")}
+
+    rows: list[dict[str, Any]] = []
+    for provider in ALL_PROVIDERS:
+        matching = [
+            c
+            for c in configs
+            if c.get("provider") == provider and c.get("enabled", True) is not False
+        ]
+        config_count = len(matching)
+        enabled = config_count > 0
+        hit = hits.get(provider)
+        detected = hit is not None
+        was_reused = provider in reused
+        rows.append(
+            {
+                "provider": provider,
+                "label": PROVIDER_LABELS.get(provider, provider),
+                "enabled": enabled,
+                "configCount": config_count,
+                "detected": detected,
+                "reusedOnFirstRun": was_reused,
+                "detail": _harness_detail(
+                    enabled=enabled,
+                    config_count=config_count,
+                    detected=detected,
+                    reused=was_reused,
+                ),
+            }
+        )
+    return {
+        "firstRunCompleted": bool(meta.get("firstRunCompleted")),
+        "rows": rows,
+    }

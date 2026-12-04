@@ -33,6 +33,7 @@ from .store import (
     delete_configuration,
     get_or_create_configuration,
     harness_budget_summary,
+    harness_overview,
     load_state,
     remembered_harness_model,
     secret_present,
@@ -121,6 +122,11 @@ def create_app() -> FastAPI:
     @app.get("/api/vendors/detect")
     def vendors_detect() -> list[dict[str, Any]]:
         return detect_vendor_configs()
+
+    @app.get("/api/harnesses")
+    def harnesses_overview() -> dict[str, Any]:
+        """All supported harnesses with Enabled / Not enabled for Settings."""
+        return harness_overview()
 
     @app.get("/api/state")
     def state() -> dict[str, Any]:

@@ -13,7 +13,6 @@ import type {
   UsageSnapshot,
 } from "../../../shared/types";
 import {
-  CORE_HARNESSES,
   PROVIDER_LABELS,
   normalizeHarnessModelId,
 } from "../../../shared/types";
@@ -26,6 +25,8 @@ interface Props {
   usage: UsageSnapshot | null;
   harness: ProviderKind;
   onHarnessChange: (provider: ProviderKind) => void;
+  /** Configured/enabled harnesses — only these appear in the selector. */
+  enabledProviders: ProviderKind[];
   /** Active project folder used for new sessions (fallback when chat has none). */
   activeWorkspacePath?: string | null;
   /** Last-picked model per harness (from app meta). */
@@ -42,6 +43,7 @@ export function ChatShell({
   usage,
   harness,
   onHarnessChange,
+  enabledProviders,
   activeWorkspacePath = null,
   harnessModels = {},
   onSessionUpdated,
@@ -97,12 +99,18 @@ export function ChatShell({
     root.scrollTop = root.scrollHeight;
   }, [session?.messages.length, focusMessageId]);
 
-  const harnesses: ProviderKind[] =
-    config?.provider === "antigravity" || harness === "antigravity"
-      ? [...CORE_HARNESSES, "antigravity"]
-      : CORE_HARNESSES;
-
   const activeProvider = (config?.provider ?? harness) as ProviderKind;
+  // Only configured/enabled harnesses; keep the active one visible if orphaned.
+  const harnesses: ProviderKind[] = (() => {
+    const list = [...enabledProviders];
+    if (
+      activeProvider &&
+      !list.includes(activeProvider)
+    ) {
+      list.push(activeProvider);
+    }
+    return list;
+  })();
   const activeModel = normalizeHarnessModelId(
     config?.model ?? harnessModels[activeProvider],
   );

@@ -10,6 +10,7 @@ import type {
   CliStatus,
   HarnessBudgetSummary,
   HarnessModelDiscovery,
+  HarnessOverview,
   HostIdentity,
   ProviderKind,
   UsageSnapshot,
@@ -43,6 +44,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => request<CliStatus & { dataDir?: string }>("/api/health"),
   detectVendors: () => request<VendorDetectionHit[]>("/api/vendors/detect"),
+  harnessOverview: () => request<HarnessOverview>("/api/harnesses"),
   getState: () => request<AppState>("/api/state"),
   dataDir: () => request<{ path: string }>("/api/data-dir"),
   completeFirstRun: (reuseProviderIds: string[]) =>
