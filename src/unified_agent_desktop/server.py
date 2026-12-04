@@ -10,14 +10,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
-from .paths import data_root
 from .adapters import get_adapter_status, run_antigravity_oneshot
+from .host_identity import host_identity
+from .paths import data_root
 from .store import (
     SUPPORTED_PROVIDERS,
     clear_secret,
     complete_first_run,
     create_blank_configuration,
     delete_configuration,
+    harness_budget_summary,
     load_state,
     secret_present,
     set_secret,
@@ -189,9 +191,18 @@ def create_app() -> FastAPI:
             raise HTTPException(400, "kind must be apiKey or adminKey")
         return {"present": secret_present(body.configurationId, body.kind)}
 
+    # Register /api/usage/summary before /api/usage/{config_id} so "summary" is not captured.
+    @app.get("/api/usage/summary")
+    def usage_summary() -> dict[str, Any]:
+        return harness_budget_summary()
+
     @app.get("/api/usage/{config_id}")
     def usage(config_id: str) -> dict[str, Any]:
         return usage_stub(config_id)
+
+    @app.get("/api/host-identity")
+    def host_identity_route() -> dict[str, Any]:
+        return host_identity()
 
     assets = static_dir()
     assets.mkdir(parents=True, exist_ok=True)

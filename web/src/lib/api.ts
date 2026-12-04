@@ -3,6 +3,8 @@ import type {
   AgentConfiguration,
   AppState,
   CliStatus,
+  HarnessBudgetSummary,
+  HostIdentity,
   ProviderKind,
   UsageSnapshot,
   VendorDetectionHit,
@@ -68,6 +70,8 @@ export const api = {
     }).then((r) => r.present),
   getUsage: (configurationId: string) =>
     request<UsageSnapshot>(`/api/usage/${encodeURIComponent(configurationId)}`),
+  usageSummary: () => request<HarnessBudgetSummary>("/api/usage/summary"),
+  hostIdentity: () => request<HostIdentity>("/api/host-identity"),
   adapterStatus: (provider: ProviderKind, configurationId?: string) => {
     const q = configurationId
       ? `?configurationId=${encodeURIComponent(configurationId)}`

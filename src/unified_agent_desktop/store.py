@@ -18,6 +18,7 @@ PROVIDER_LABELS = {
 }
 
 SUPPORTED_PROVIDERS = set(PROVIDER_LABELS)
+CORE_PROVIDERS = ("claude-code", "codex", "cursor")
 
 
 def _now() -> str:
@@ -69,6 +70,13 @@ def default_settings(provider: str) -> dict[str, Any]:
             "sandbox": False,
         }
     return {"agentPath": "agent", "mode": "agent"}
+
+
+def _stable_stub_percent(seed: str, lo: int = 8, hi: int = 72) -> int:
+    """Deterministic placeholder % until vendor/session adapters land."""
+    total = sum(ord(c) for c in seed) or 1
+    span = max(hi - lo, 1)
+    return lo + (total % (span + 1))
 
 
 def create_blank_configuration(provider: str, name: str | None = None) -> dict[str, Any]:
@@ -193,45 +201,87 @@ def usage_stub(configuration_id: str) -> dict[str, Any]:
             "confidence": "low",
             "message": "Configuration not found.",
         }
+
+    provider = config.get("provider", "")
+    label = PROVIDER_LABELS.get(provider, provider)
+    envelope_pct = _stable_stub_percent(f"envelope:{provider}", 12, 64)
+    session_pct = _stable_stub_percent(f"session:{configuration_id}", 1, 18)
+    session_spent = round(session_pct * 0.42, 2)
+
+    base: dict[str, Any] = {
+        "asOf": as_of,
+        "percentUsed": envelope_pct,
+        "sessionPercent": session_pct,
+        "sessionSpent": session_spent,
+        "currency": "USD",
+        "confidence": "low",
+        "vendorLabel": label,
+    }
+
     if secret_present(configuration_id, "adminKey"):
-        label = PROVIDER_LABELS.get(config["provider"], config["provider"])
         return {
-            "asOf": as_of,
+            **base,
             "source": "stub",
-            "confidence": "low",
             "vendorLabel": f"{label} Admin/Analytics (not wired)",
-            "message": "Admin key stored by local CLI. Official usage client will plug in here — no scraping.",
+            "message": (
+                f"Admin key stored. Stub session {session_pct}% · "
+                f"${session_spent:.2f} of {label} envelope until the official client lands."
+            ),
         }
     usage = config.get("usage") or {}
-    provider = config.get("provider")
     if usage.get("vendorAccountKind") == "personal_subscription":
         extra = ""
         if provider == "antigravity":
             extra = " Antigravity personal quota is via CLI `/usage` (TUI), not a public HTTP API."
         return {
-            "asOf": as_of,
+            **base,
             "source": "deep_link_only",
-            "confidence": "low",
             "message": (
-                "Personal subscriptions usually lack a public usage API. "
-                "Deep-link to the vendor dashboard; session metrics come with chat adapters."
+                "Personal plans rarely expose live spend APIs. "
+                f"Session stub {session_pct}% (${session_spent:.2f}); deep-link for the real envelope."
                 + extra
             ),
         }
     if provider == "antigravity":
         return {
-            "asOf": as_of,
+            **base,
             "source": "stub",
-            "confidence": "low",
             "message": (
                 "Antigravity: use session stream token fields from `agy --output-format json`, "
                 "or Gemini Enterprise / Cloud PAYG billing when on those accounts. "
+                f"Session stub {session_pct}% (${session_spent:.2f}). "
                 "No confirmed personal quota HTTP API."
             ),
         }
     return {
-        "asOf": as_of,
+        **base,
         "source": "stub",
-        "confidence": "low",
-        "message": "Add an Admin/Analytics key when your account supports it, or wait for session metrics from harness runs.",
+        "message": (
+            f"Session using ~{session_pct}% of the {label} stub envelope "
+            f"(${session_spent:.2f}). Wire Admin keys or adapters for live figures."
+        ),
     }
+
+
+def harness_budget_summary() -> dict[str, Any]:
+    state = load_state()
+    configs = state.get("configurations") or []
+    present = {c.get("provider") for c in configs if c.get("provider")}
+    providers: list[str] = list(CORE_PROVIDERS)
+    if "antigravity" in present:
+        providers.append("antigravity")
+    rows: list[dict[str, Any]] = []
+    for provider in providers:
+        label = PROVIDER_LABELS.get(provider, provider)
+        is_present = provider in present
+        pct = _stable_stub_percent(f"envelope:{provider}", 12, 64) if is_present else 0
+        rows.append(
+            {
+                "provider": provider,
+                "label": label,
+                "percentUsed": pct,
+                "present": is_present,
+                "source": "stub",
+            }
+        )
+    return {"asOf": _now(), "rows": rows}

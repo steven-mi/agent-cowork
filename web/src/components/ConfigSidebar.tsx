@@ -1,72 +1,106 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { AgentConfiguration, ProviderKind } from "../../../shared/types";
-import { PROVIDER_LABELS, PROVIDER_ORDER } from "../../../shared/types";
+import type {
+  AgentConfiguration,
+  HarnessBudgetRow,
+  HostIdentity,
+  ProviderKind,
+} from "../../../shared/types";
+import { PROVIDER_LABELS } from "../../../shared/types";
 
 interface Props {
   configs: AgentConfiguration[];
   selectedId: string | null;
   dataDir?: string;
+  /** Default harness used when clicking New (from composer selector). */
+  defaultProvider: ProviderKind;
+  settingsOpen: boolean;
   onSelect: (id: string) => void;
   onCreated: (config: AgentConfiguration) => void;
   onEdit: (id: string) => void;
+  onOpenSettings: () => void;
 }
 
-const HARNESS_SHORT: Record<ProviderKind, string> = {
-  "claude-code": "Claude",
-  codex: "Codex",
-  cursor: "Cursor",
-  antigravity: "Antigravity",
-};
+function recentFirst(configs: AgentConfiguration[]): AgentConfiguration[] {
+  return [...configs].sort((a, b) => {
+    const ta = Date.parse(a.updatedAt || a.createdAt || "") || 0;
+    const tb = Date.parse(b.updatedAt || b.createdAt || "") || 0;
+    return tb - ta;
+  });
+}
+
+function shortLabel(provider: ProviderKind): string {
+  switch (provider) {
+    case "claude-code":
+      return "Claude";
+    case "codex":
+      return "Codex";
+    case "cursor":
+      return "Cursor";
+    case "antigravity":
+      return "Antigravity";
+    default:
+      return PROVIDER_LABELS[provider];
+  }
+}
 
 export function ConfigSidebar({
   configs,
   selectedId,
   dataDir,
+  defaultProvider,
+  settingsOpen,
   onSelect,
   onCreated,
   onEdit,
+  onOpenSettings,
 }: Props) {
-  const [harness, setHarness] = useState<ProviderKind>("claude-code");
-  const [busy, setBusy] = useState(false);
+  const [identity, setIdentity] = useState<HostIdentity | null>(null);
+  const [budgets, setBudgets] = useState<HarnessBudgetRow[]>([]);
+
+  useEffect(() => {
+    void api.hostIdentity().then(setIdentity).catch(() => setIdentity(null));
+  }, []);
+
+  useEffect(() => {
+    void api
+      .usageSummary()
+      .then((s) => setBudgets(s.rows))
+      .catch(() => setBudgets([]));
+  }, [configs]);
 
   async function createNew() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const config = await api.createConfiguration(harness);
-      onCreated(config);
-      onSelect(config.id);
-      onEdit(config.id);
-    } finally {
-      setBusy(false);
-    }
+    const config = await api.createConfiguration(defaultProvider);
+    onCreated(config);
+    onSelect(config.id);
   }
+
+  const history = recentFirst(configs);
+  const visibleBudgets = budgets.filter(
+    (row) => row.provider !== "antigravity" || row.present,
+  );
 
   return (
     <aside className="sidebar">
       <div className="sidebar-top">
         <h1 className="sidebar-brand">Agent Cowork</h1>
-        <p className="sidebar-note">New session + recent history</p>
-        <button
-          className="btn primary new-session"
-          disabled={busy}
-          onClick={() => void createNew()}
-        >
-          New · {PROVIDER_LABELS[harness]}
+        <p className="sidebar-note">Recent chats</p>
+      </div>
+
+      <div className="sidebar-actions">
+        <button className="btn primary new-chat-btn" onClick={() => void createNew()}>
+          New
         </button>
       </div>
 
       <div className="session-list">
-        {configs.length === 0 ? (
-          <p className="empty">
-            No sessions yet. Pick a harness below, then New.
-          </p>
+        {history.length === 0 ? (
+          <p className="empty">No chats yet. Press New to start.</p>
         ) : (
-          configs.map((c) => (
+          history.map((c) => (
             <button
               key={c.id}
-              className={`session-item ${selectedId === c.id ? "active" : ""}`}
+              className={`session-item ${selectedId === c.id && !settingsOpen ? "active" : ""}`}
               onClick={() => onSelect(c.id)}
               onDoubleClick={() => onEdit(c.id)}
             >
@@ -78,31 +112,69 @@ export function ConfigSidebar({
       </div>
 
       <div className="sidebar-foot">
-        <div className="harness-picker" role="group" aria-label="Harness">
-          <div className="harness-label">Harness</div>
-          <div className="harness-chips">
-            {PROVIDER_ORDER.map((provider) => (
-              <button
-                key={provider}
-                type="button"
-                className={`harness-chip ${harness === provider ? "active" : ""}`}
-                onClick={() => setHarness(provider)}
-                title={PROVIDER_LABELS[provider]}
+        {visibleBudgets.length > 0 ? (
+          <div className="harness-budget-list" aria-label="Harness budget usage">
+            {visibleBudgets.map((row) => (
+              <div
+                key={row.provider}
+                className={`harness-budget-row ${row.present ? "" : "dim"}`}
               >
-                {HARNESS_SHORT[provider]}
-              </button>
+                <span className="hb-label">{shortLabel(row.provider)}</span>
+                <span className="hb-track" aria-hidden>
+                  <span
+                    className="hb-fill"
+                    style={{ width: `${row.present ? row.percentUsed : 0}%` }}
+                  />
+                </span>
+                <span className="hb-pct">
+                  {row.present ? `${row.percentUsed}%` : "—"}
+                </span>
+              </div>
             ))}
           </div>
+        ) : null}
+
+        <div className="sidebar-identity-row">
+          <div className="sidebar-identity" title={dataDir || undefined}>
+            <div className="user-avatar" aria-hidden>
+              {identity?.avatarDataUrl ? (
+                <img src={identity.avatarDataUrl} alt="" />
+              ) : (
+                <span>{identity?.initials ?? "·"}</span>
+              )}
+            </div>
+            <div className="sidebar-identity-text">
+              <div className="sidebar-identity-name">
+                {identity?.displayName || identity?.username || "Local user"}
+              </div>
+              <div className="sidebar-identity-host">
+                {identity ? `${identity.hostname}` : "…"}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className={`icon-btn ${settingsOpen ? "active" : ""}`}
+            aria-label="Settings"
+            title="Settings"
+            onClick={onOpenSettings}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
         </div>
-        <p className="sidebar-foot-note">
-          Double-click a session to edit
-          {dataDir ? (
-            <>
-              <br />
-              {dataDir}
-            </>
-          ) : null}
-        </p>
       </div>
     </aside>
   );
