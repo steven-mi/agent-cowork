@@ -304,11 +304,8 @@ def append_message(
     # turn still records its own provider on the message).
     if provider and role != "assistant":
         session["provider"] = provider
-    if role == "user" and (
-        not session.get("title")
-        or session.get("title") in {"Chat", "New chat"}
-        or str(session.get("title", "")).endswith(" config")
-    ):
+    # Always retitle from the latest human message (sidebar + header).
+    if role == "user":
         session["title"] = _title_from_content(text)
     return save_session(session)
 

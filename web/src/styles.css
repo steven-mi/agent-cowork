@@ -1208,7 +1208,7 @@ code {
 
 .chat-top {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 24px;
   padding: 18px 28px 14px;
@@ -1226,29 +1226,6 @@ code {
   font-weight: 600;
   letter-spacing: -0.032em;
   line-height: 1.15;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-
-.chat-top .support {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--muted);
-  letter-spacing: -0.012em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-
-.chat-top .workspace-path {
-  margin: 6px 0 0;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--muted);
-  letter-spacing: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

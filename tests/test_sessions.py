@@ -33,6 +33,41 @@ def test_append_and_persist(data_dir: Path) -> None:
     assert reloaded["messages"][0]["content"] == "hello persistence"
 
 
+def test_title_always_follows_latest_user_message(data_dir: Path) -> None:
+    """Sidebar/header title is the latest human message, not a one-shot first prompt."""
+    cfg = _make_config()
+    first = sessions.append_message(
+        cfg["id"], role="user", content="first question", provider="claude-code"
+    )
+    assert first["title"] == "first question"
+    sessions.append_message(
+        cfg["id"],
+        role="assistant",
+        content="answer",
+        provider="claude-code",
+    )
+    second = sessions.append_message(
+        cfg["id"],
+        role="user",
+        content="follow-up that should retitle",
+        provider="claude-code",
+    )
+    assert second["title"] == "follow-up that should retitle"
+    long = "x" * 80
+    third = sessions.append_message(
+        cfg["id"], role="user", content=long, provider="claude-code"
+    )
+    assert third["title"] == ("x" * 56) + "…"
+    # Assistant replies must not change the title.
+    after_assistant = sessions.append_message(
+        cfg["id"],
+        role="assistant",
+        content="still titled from the user",
+        provider="claude-code",
+    )
+    assert after_assistant["title"] == third["title"]
+
+
 def test_append_persists_thinking(data_dir: Path) -> None:
     cfg = _make_config()
     sessions.append_message(
