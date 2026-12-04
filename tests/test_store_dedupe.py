@@ -68,6 +68,22 @@ def test_create_chat_opens_new_when_latest_has_messages(data_dir: Path) -> None:
     assert len(claude) == 2
 
 
+def test_create_chat_no_folder_does_not_reuse_project_draft(
+    data_dir: Path, tmp_path: Path
+) -> None:
+    project = tmp_path / "proj"
+    project.mkdir()
+    foldered = store.create_chat("claude-code", workspace_path=str(project))
+    assert foldered.get("workspacePath") == str(project)
+    # Active No folder must open a Recent draft, not retag the project empty.
+    plain = store.create_chat("claude-code", workspace_path=None)
+    assert plain["id"] != foldered["id"]
+    assert not (plain.get("workspacePath") or "").strip()
+    # Folder New still reuses the project empty.
+    again = store.create_chat("claude-code", workspace_path=str(project))
+    assert again["id"] == foldered["id"]
+
+
 def test_dedupe_keeps_messaged_and_one_empty(data_dir: Path) -> None:
     a = store.create_blank_configuration("claude-code")
     b = store.create_blank_configuration("claude-code")
@@ -89,6 +105,38 @@ def test_dedupe_keeps_messaged_and_one_empty(data_dir: Path) -> None:
     ids = {cfg["id"] for cfg in result["state"]["configurations"]}
     assert b["id"] in ids
     assert len(ids) == 2
+
+
+def test_dedupe_keeps_one_empty_per_folder_mode(
+    data_dir: Path, tmp_path: Path
+) -> None:
+    project = tmp_path / "proj"
+    project.mkdir()
+    no_folder_a = store.create_blank_configuration("claude-code", "A")
+    no_folder_b = store.create_blank_configuration("claude-code", "B")
+    folder_a = store.create_blank_configuration(
+        "claude-code", "FA", workspace_path=str(project)
+    )
+    folder_b = store.create_blank_configuration(
+        "claude-code", "FB", workspace_path=str(project)
+    )
+    state = store.load_state()
+    state["configurations"] = [no_folder_a, no_folder_b, folder_a, folder_b]
+    store.save_state(state)
+    for cfg in state["configurations"]:
+        sessions.ensure_session(cfg["id"])
+
+    result = store.dedupe_empty_configurations()
+    ids = {cfg["id"] for cfg in result["state"]["configurations"]}
+    # One No-folder empty + one project empty remain.
+    assert len(ids) == 2
+    assert len(result["removedIds"]) == 2
+    kept = [c for c in result["state"]["configurations"] if c["id"] in ids]
+    keys = {
+        (str(c["workspacePath"]).strip() or None) if c.get("workspacePath") else None
+        for c in kept
+    }
+    assert keys == {None, str(project)}
 
 
 def test_first_run_skips_existing_provider(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
