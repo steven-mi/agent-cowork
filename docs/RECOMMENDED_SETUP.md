@@ -12,10 +12,10 @@ Harness CLIs, configs, secrets, budgets, and chat history live on the host. Phon
 2. **Install Agent Cowork on the host** (Mac Mini, home server, etc.):
 
    ```bash
-   uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve
+   uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --replace
    ```
 
-   Or keep it on `PATH`: `uv tool install --refresh git+https://github.com/steven-mi/agent-cowork`, then `uad serve`. (`uvx` / `uv tool` cache git installs — use `--refresh` or `uv tool upgrade` to pick up new commits.)
+   Or keep it on `PATH`: `uv tool install --refresh git+https://github.com/steven-mi/agent-cowork`, then `uad serve`. (`uvx` / `uv tool` cache git installs — use `--refresh` or `uv tool upgrade` to pick up new commits. Use `--replace` / `uad stop` when port 8787 is still held by an older instance.)
 3. **Reach the UI from other devices** using one of the bind options below (default listen address is localhost-only).
 
 ## Localhost vs Tailscale (important)
@@ -28,7 +28,7 @@ Keep the default localhost bind and let Tailscale publish it on your private net
 
 ```bash
 # On the host
-uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --no-open
+uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --replace --no-open
 # In another terminal (or as a service)
 tailscale serve 8787
 ```
@@ -41,7 +41,7 @@ Listen only on the host’s Tailscale address (still not public internet):
 
 ```bash
 # On the host — replace with `tailscale ip -4`
-uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --host 100.x.y.z --no-open
+uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --replace --host 100.x.y.z --no-open
 ```
 
 From other devices: `http://100.x.y.z:8787` or `http://<host-magicdns>:8787`.
@@ -50,8 +50,8 @@ Avoid `--host 0.0.0.0` unless you also lock the port down with a firewall to Tai
 
 ## Tips
 
-- Useful flags: `--port 8787`, `--no-open`, `--host …`
-- If `uad serve` says the port is already in use, stop the older process or use another `--port` — the browser may otherwise show a stale first-run screen from the prior instance
-- `uvx` caches git installs; to pick up new commits: `uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve` (or `uv tool upgrade agent-cowork` if you used `uv tool install`)
+- Useful flags: `--port 8787`, `--no-open`, `--host …`, `--replace`, `--reuse`
+- Update path: `uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --replace` (or `uad stop` then serve). `uad` auto-replaces its own stale listener when it can detect one.
+- `uvx` caches git installs; always pass `--refresh` (or `uv tool upgrade agent-cowork`) to pick up new commits
 - Data stays on the host under `~/.agent-cowork/`
 - Same pattern works with other private mesh VPNs; Tailscale is the documented path here

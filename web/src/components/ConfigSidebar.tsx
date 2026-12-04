@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import {
   forgetOpened,
@@ -31,7 +31,6 @@ interface Props {
   onSelect: (id: string) => void;
   onCreated: (config: AgentConfiguration) => void;
   onDeleted: (id: string) => void;
-  onEdit: (id: string) => void;
   onOpenSettings: () => void;
   /** Clear selection and show the no-harness empty state (New with none Active). */
   onNeedHarness?: () => void;
@@ -153,7 +152,6 @@ export function ConfigSidebar({
   onSelect,
   onCreated,
   onDeleted,
-  onEdit,
   onOpenSettings,
   onNeedHarness,
   onJumpToMessage,
@@ -180,18 +178,15 @@ export function ConfigSidebar({
       .catch(() => setBudgets([]));
   }, [configs]);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setSearchOpen(true);
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  const selectChat = useCallback(
+    (id: string) => {
+      setRecentlyOpenedIds(rememberOpened(id));
+      onSelect(id);
+    },
+    [onSelect],
+  );
 
-  async function createNew() {
+  const createNew = useCallback(async () => {
     if (!defaultProvider) {
       onNeedHarness?.();
       return;
@@ -200,12 +195,27 @@ export function ConfigSidebar({
     const config = await api.createConfiguration(defaultProvider);
     onCreated(config);
     selectChat(config.id);
-  }
+  }, [defaultProvider, onCreated, onNeedHarness, selectChat]);
 
-  function selectChat(id: string) {
-    setRecentlyOpenedIds(rememberOpened(id));
-    onSelect(id);
-  }
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const key = e.key.toLowerCase();
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod || e.altKey || e.shiftKey) return;
+      if (key === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (key === "n") {
+        // Cmd/Ctrl+N — New chat (same binding style as ⌘K search).
+        e.preventDefault();
+        void createNew();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [createNew]);
 
   async function deleteChat(id: string, name: string) {
     if (!confirm(`Delete “${name}”?`)) return;
@@ -261,7 +271,15 @@ export function ConfigSidebar({
       </div>
 
       <div className="sidebar-actions">
-        <button className="btn primary new-chat-btn" onClick={() => void createNew()}>
+        <button
+          className="btn primary new-chat-btn"
+          title={
+            typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
+              ? "New chat (⌘N)"
+              : "New chat (Ctrl+N)"
+          }
+          onClick={() => void createNew()}
+        >
           New
         </button>
       </div>
@@ -305,7 +323,6 @@ export function ConfigSidebar({
               active={selectedId === c.id && !settingsOpen}
               deleting={deletingId === c.id}
               onSelect={() => selectChat(c.id)}
-              onEdit={() => onEdit(c.id)}
               onDelete={() => void deleteChat(c.id, c.name)}
             />
           ))
@@ -348,7 +365,6 @@ export function ConfigSidebar({
                           active={selectedId === c.id && !settingsOpen}
                           deleting={deletingId === c.id}
                           onSelect={() => selectChat(c.id)}
-                          onEdit={() => onEdit(c.id)}
                           onDelete={() => void deleteChat(c.id, c.name)}
                           nested
                         />
@@ -450,7 +466,6 @@ function SessionRow({
   active,
   deleting,
   onSelect,
-  onEdit,
   onDelete,
   nested = false,
 }: {
@@ -458,7 +473,6 @@ function SessionRow({
   active: boolean;
   deleting?: boolean;
   onSelect: () => void;
-  onEdit: () => void;
   onDelete: () => void;
   nested?: boolean;
 }) {
@@ -473,7 +487,6 @@ function SessionRow({
         type="button"
         className="session-item-main"
         onClick={onSelect}
-        onDoubleClick={onEdit}
       >
         <div className="session-item-row">
           <div className="name">{config.name}</div>

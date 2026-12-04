@@ -6,14 +6,22 @@ from .antigravity import (
     resolve_binary as resolve_antigravity_binary,
     run_oneshot as run_antigravity_oneshot,
 )
-from .base import AdapterStatus, PROVIDER_ADAPTERS, get_adapter_status
+from .base import (
+    AdapterStatus,
+    PROVIDER_ADAPTERS,
+    PROVIDER_RUNNERS,
+    get_adapter_status,
+    run_adapter,
+)
 
 __all__ = [
     "AdapterStatus",
     "PROVIDER_ADAPTERS",
+    "PROVIDER_RUNNERS",
     "antigravity_status",
     "build_antigravity_command",
     "get_adapter_status",
     "resolve_antigravity_binary",
+    "run_adapter",
     "run_antigravity_oneshot",
 ]

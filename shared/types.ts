@@ -205,11 +205,11 @@ export const HARNESS_MODEL_CLI: Record<
   ProviderKind,
   { flag: string; wired: boolean }
 > = {
-  "claude-code": { flag: "--model", wired: false },
-  codex: { flag: "--model", wired: false },
-  cursor: { flag: "--model", wired: false },
+  "claude-code": { flag: "--model", wired: true },
+  codex: { flag: "--model", wired: true },
+  cursor: { flag: "--model", wired: true },
   antigravity: { flag: "--model", wired: true },
-  pi: { flag: "--model", wired: false },
+  pi: { flag: "--model", wired: true },
 };
 
 export function normalizeHarnessModelId(model?: string | null): string {
@@ -302,7 +302,7 @@ export interface HarnessOverviewRow {
   reusedOnFirstRun: boolean;
   /** Quiet secondary line under the status. */
   detail: string;
-  /** Setup steps shown when Not Configured (and in the editor). */
+  /** Setup steps shown when the harness is not detected on this machine. */
   setupInstructions: string[];
 }
 

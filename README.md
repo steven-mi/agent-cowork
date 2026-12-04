@@ -26,19 +26,27 @@ Run Agent Cowork on an always-on machine (e.g. a Mac Mini) and open the UI from 
 Requires [uv](https://docs.astral.sh/uv/). No separate npm step — the UI ships inside the package.
 
 ```bash
-uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve
+uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --replace
 ```
 
-`--refresh` forces uv to re-fetch the git checkout. Without it, `uvx` may reuse a cached install and skip new commits on `main`.
+`--refresh` forces uv to re-fetch the git checkout. Without it, `uvx` may reuse a cached install and skip new commits on `main`. `--replace` stops a prior Agent Cowork listener on the same port so the new process actually binds (plain `uad serve` also auto-replaces its own stale instance when it can detect one).
 
-Opens **http://127.0.0.1:8787** on the host (localhost-only by default). Useful flags: `--no-open`, `--port 8787`, `--host …`. If the port is already taken, `uad` exits with a clear error (try `--port 8788`); a prior instance may still be what the browser shows. For other devices, use Tailscale as in the [recommended setup](docs/RECOMMENDED_SETUP.md).
+Opens **http://127.0.0.1:8787** on the host (localhost-only by default). Useful flags: `--no-open`, `--port 8787`, `--host …`, `--reuse` (keep the running instance), `--replace`, `uad stop`. If something else holds the port, `uad` exits with a clear error (try `--port 8788`). For other devices, use Tailscale as in the [recommended setup](docs/RECOMMENDED_SETUP.md).
+
+### Update a running instance
+
+```bash
+uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --replace
+# or, if `uad` is already on PATH:
+uad stop && uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve
+```
 
 **Install uv first** (macOS / Linux), then the same command:
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source "$HOME/.local/bin/env"
-uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve
+uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --replace
 ```
 
 **One-liner** (installs uv if needed, then starts the app):
@@ -51,18 +59,19 @@ curl -LsSf https://raw.githubusercontent.com/steven-mi/agent-cowork/main/scripts
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve
+uvx --refresh --from git+https://github.com/steven-mi/agent-cowork uad serve --replace
 ```
 
 ### Persist the CLI on your PATH
 
 ```bash
 uv tool install --refresh git+https://github.com/steven-mi/agent-cowork
-uad serve
+uad serve --replace
 # same entrypoint:
-agent-cowork serve
+agent-cowork serve --replace
 # later, pick up new commits:
 uv tool upgrade agent-cowork
+uad serve --replace
 # or: uv tool uninstall agent-cowork && uv tool install --refresh git+https://github.com/steven-mi/agent-cowork
 ```
 

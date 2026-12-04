@@ -17,11 +17,14 @@ import {
 
 interface Props {
   config: AgentConfiguration;
-  /** Settings embeds the full profile editor; chat keeps the compact sheet. */
+  /** Settings embeds the full profile editor (chat no longer hosts config). */
   variant?: "sheet" | "settings";
   onSaved: () => void;
   onDeleted: () => void;
+  /** After Save / successful Enable — leave the editor (Settings → prior page). */
   onClose: () => void;
+  /** Settings Close / cancel — return to overview without leaving Settings. */
+  onBack?: () => void;
 }
 
 export function ConfigEditor({
@@ -30,6 +33,7 @@ export function ConfigEditor({
   onSaved,
   onDeleted,
   onClose,
+  onBack,
 }: Props) {
   const [draft, setDraft] = useState(config);
   const [apiKey, setApiKey] = useState("");
@@ -106,6 +110,7 @@ export function ConfigEditor({
       setDraft(next);
       setMessage("Saved.");
       onSaved();
+      // Leave Settings / close the sheet — do not open a chat for this harness.
       onClose();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
@@ -134,6 +139,8 @@ export function ConfigEditor({
       setDraft(next);
       setMessage(enabled ? "Enabled for chat." : "Deactivated.");
       onSaved();
+      // Enable matches Save: return to the prior page (never open a chat).
+      if (enabled) onClose();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
     } finally {
@@ -145,7 +152,10 @@ export function ConfigEditor({
     <div className={variant === "settings" ? "editor-settings" : "editor-sheet"}>
       <div className="sheet-head">
         <strong>{PROVIDER_LABELS[draft.provider]}</strong>
-        <button className="btn ghost" onClick={onClose}>
+        <button
+          className="btn ghost"
+          onClick={() => (variant === "settings" && onBack ? onBack() : onClose())}
+        >
           Close
         </button>
       </div>

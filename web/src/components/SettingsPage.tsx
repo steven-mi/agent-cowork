@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import {
   HARNESS_SETUP_INSTRUCTIONS,
+  PROVIDER_LABELS,
   type AgentConfiguration,
   type HarnessOverviewRow,
   type HostIdentity,
@@ -14,9 +15,14 @@ interface Props {
   configs: AgentConfiguration[];
   dataDir: string;
   identity: HostIdentity | null;
+  /** Provider segment from `/settings/:provider`, or null on `/settings`. */
+  activeProvider: ProviderKind | null;
   editingConfig: AgentConfiguration | null;
+  onOpenProvider: (provider: ProviderKind) => void;
+  onCloseProvider: () => void;
   onEditConfig: (id: string) => void;
-  onCloseEditor: () => void;
+  /** Leave Settings and restore the prior route (Save / Enable / Done). */
+  onReturnPrevious: () => void;
   onDeleted: (id: string) => void;
   onStateRefresh: () => void;
   onClose: () => void;
@@ -26,9 +32,12 @@ export function SettingsPage({
   configs,
   dataDir,
   identity,
+  activeProvider,
   editingConfig,
+  onOpenProvider,
+  onCloseProvider,
   onEditConfig,
-  onCloseEditor,
+  onReturnPrevious,
   onDeleted,
   onStateRefresh,
   onClose,
@@ -76,26 +85,57 @@ export function SettingsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once on open
   }, []);
 
-  const editingRow = useMemo(() => {
-    if (!editingConfig || !harnesses) return null;
-    return harnesses.find((r) => r.provider === editingConfig.provider) ?? null;
-  }, [editingConfig, harnesses]);
+  const activeRow = useMemo(() => {
+    if (!activeProvider || !harnesses) return null;
+    return harnesses.find((r) => r.provider === activeProvider) ?? null;
+  }, [activeProvider, harnesses]);
 
-  async function openHarness(row: HarnessOverviewRow) {
+  // Deep-link `/settings/:provider` when detected: ensure a profile exists for the editor.
+  useEffect(() => {
+    if (!activeProvider || !activeRow) return;
+    if (!activeRow.detected) return;
+    if (editingConfig?.provider === activeProvider) return;
+    if (activeRow.configId) {
+      onEditConfig(activeRow.configId);
+      return;
+    }
+    let cancelled = false;
+    void api
+      .createConfiguration(activeProvider, undefined, { enabled: false })
+      .then((config) => {
+        if (cancelled) return;
+        onStateRefresh();
+        onEditConfig(config.id);
+        refreshOverview();
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setHarnessNote(err instanceof Error ? err.message : String(err));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- route-driven
+  }, [activeProvider, activeRow?.detected, activeRow?.configId]);
+
+  async function toggleEnabled(row: HarnessOverviewRow) {
+    if (!row.configId) return;
     setHarnessBusy(row.provider);
     setHarnessNote(null);
     try {
-      // Click opens setup/edit only — never auto-activates.
-      // New profiles start Deactivated; Active requires explicit Enable.
-      if (row.status === "not_configured" || !row.configId) {
-        const config = await api.createConfiguration(row.provider, undefined, {
-          enabled: false,
-        });
-        onStateRefresh();
-        onEditConfig(config.id);
-      } else {
-        onEditConfig(row.configId);
+      const config = configs.find((c) => c.id === row.configId);
+      if (!config) {
+        setHarnessNote("Profile not found — refresh and try again.");
+        return;
       }
+      const nextEnabled = row.status !== "active";
+      await api.upsertConfiguration({
+        ...config,
+        enabled: nextEnabled,
+        updatedAt: new Date().toISOString(),
+      });
+      onStateRefresh();
       refreshOverview();
     } catch (err) {
       setHarnessNote(err instanceof Error ? err.message : String(err));
@@ -104,11 +144,92 @@ export function SettingsPage({
     }
   }
 
-  if (editingConfig) {
+  async function openHarness(row: HarnessOverviewRow) {
+    setHarnessBusy(row.provider);
+    setHarnessNote(null);
+    try {
+      onOpenProvider(row.provider);
+      if (row.detected && (row.status === "not_configured" || !row.configId)) {
+        const config = await api.createConfiguration(row.provider, undefined, {
+          enabled: false,
+        });
+        onStateRefresh();
+        onEditConfig(config.id);
+        refreshOverview();
+      } else if (row.detected && row.configId) {
+        onEditConfig(row.configId);
+      }
+    } catch (err) {
+      setHarnessNote(err instanceof Error ? err.message : String(err));
+    } finally {
+      setHarnessBusy(null);
+    }
+  }
+
+  if (activeProvider) {
+    const label =
+      activeRow?.label ?? PROVIDER_LABELS[activeProvider] ?? activeProvider;
     const setup =
-      editingRow?.setupInstructions ??
-      HARNESS_SETUP_INSTRUCTIONS[editingConfig.provider] ??
+      activeRow?.setupInstructions ??
+      HARNESS_SETUP_INSTRUCTIONS[activeProvider] ??
       [];
+    const detected = activeRow?.detected === true;
+
+    // Undetected → setup instructions only (no config editor).
+    if (!detected) {
+      return (
+        <main className="settings-page">
+          <header className="settings-top">
+            <div>
+              <h2>Settings</h2>
+              <p className="support">{label} setup</p>
+            </div>
+            <button type="button" className="btn ghost" onClick={onCloseProvider}>
+              Back
+            </button>
+          </header>
+          <div className="settings-body settings-body-editor">
+            <div className="settings-banner warn">
+              <strong>Not detected on this Mac</strong>
+              <span>
+                Install and sign in to {label} first. The profile editor appears
+                here once Agent Cowork can find it.
+              </span>
+            </div>
+            {setup.length > 0 ? (
+              <div className="settings-setup">
+                <h3>Setup</h3>
+                <ol>
+                  {setup.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+            ) : null}
+          </div>
+        </main>
+      );
+    }
+
+    if (!editingConfig || editingConfig.provider !== activeProvider) {
+      return (
+        <main className="settings-page">
+          <header className="settings-top">
+            <div>
+              <h2>Settings</h2>
+              <p className="support">{label} profile</p>
+            </div>
+            <button type="button" className="btn ghost" onClick={onCloseProvider}>
+              Back
+            </button>
+          </header>
+          <div className="settings-body">
+            <p className="muted">Opening profile…</p>
+          </div>
+        </main>
+      );
+    }
+
     const deactivated = editingConfig.enabled === false;
     return (
       <main className="settings-page">
@@ -116,10 +237,10 @@ export function SettingsPage({
           <div>
             <h2>Settings</h2>
             <p className="support">
-              {editingRow?.label ?? editingConfig.name} profile
+              {activeRow?.label ?? editingConfig.name} profile
             </p>
           </div>
-          <button type="button" className="btn ghost" onClick={onCloseEditor}>
+          <button type="button" className="btn ghost" onClick={onCloseProvider}>
             Back
           </button>
         </header>
@@ -133,16 +254,6 @@ export function SettingsPage({
               </span>
             </div>
           ) : null}
-          {setup.length > 0 && editingRow?.status !== "active" ? (
-            <div className="settings-setup">
-              <h3>Setup</h3>
-              <ol>
-                {setup.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
           <ConfigEditor
             config={editingConfig}
             variant="settings"
@@ -152,12 +263,13 @@ export function SettingsPage({
             }}
             onDeleted={() => {
               const id = editingConfig.id;
-              onCloseEditor();
               onDeleted(id);
               refreshOverview();
             }}
-            // Close / successful Save leave Settings (Back stays on the list).
-            onClose={onClose}
+            // Close returns to `/settings` overview.
+            onBack={onCloseProvider}
+            // Save / Enable restore the prior route (e.g. `/chat/...`).
+            onClose={onReturnPrevious}
           />
         </div>
       </main>
@@ -180,9 +292,9 @@ export function SettingsPage({
         <section className="settings-section">
           <h3>Harnesses</h3>
           <p className="settings-lede">
-            One profile per coding agent. Active harnesses appear in the chat
-            selector; Not Configured and Deactivated open setup here — never
-            chat.
+            One profile per coding agent. Setup appears when a harness is not
+            detected; the profile editor appears when it is. Active toggles
+            enable/disable without leaving this list.
           </p>
           <div className="settings-group">
             {harnesses === null ? (
@@ -193,31 +305,58 @@ export function SettingsPage({
               <ul className="settings-harness-list">
                 {harnesses.map((row) => {
                   const busy = harnessBusy === row.provider;
+                  const configured = Boolean(row.configId);
+                  const canToggle =
+                    configured &&
+                    (row.status === "active" || row.status === "deactivated");
                   return (
                     <li key={row.provider} className="settings-harness-item">
-                      <button
-                        type="button"
-                        className="settings-harness-row"
-                        disabled={busy}
-                        onClick={() => void openHarness(row)}
-                      >
-                        <span className="settings-harness-leading">
-                          <span className="settings-harness-logo" aria-hidden>
-                            <HarnessLogo provider={row.provider} size={18} />
-                          </span>
-                          <span className="settings-harness-copy">
-                            <span className="name">{row.label}</span>
-                            <span className="detail">{row.detail}</span>
-                          </span>
-                        </span>
-                        <span
-                          className={`settings-harness-status ${row.status}`}
+                      <div className="settings-harness-row">
+                        <button
+                          type="button"
+                          className="settings-harness-main"
+                          disabled={busy}
+                          onClick={() => void openHarness(row)}
                         >
-                          {busy
-                            ? "Opening…"
-                            : row.statusLabel}
-                        </span>
-                      </button>
+                          <span className="settings-harness-leading">
+                            <span className="settings-harness-logo" aria-hidden>
+                              <HarnessLogo provider={row.provider} size={18} />
+                            </span>
+                            <span className="settings-harness-copy">
+                              <span className="name">{row.label}</span>
+                              <span className="detail">{row.detail}</span>
+                            </span>
+                          </span>
+                        </button>
+                        {canToggle ? (
+                          <button
+                            type="button"
+                            className={`settings-harness-status ${row.status}`}
+                            disabled={busy}
+                            title={
+                              row.status === "active"
+                                ? "Click to deactivate"
+                                : "Click to enable"
+                            }
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              void toggleEnabled(row);
+                            }}
+                          >
+                            {busy ? "Updating…" : row.statusLabel}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`settings-harness-status ${row.status}`}
+                            disabled={busy}
+                            onClick={() => void openHarness(row)}
+                          >
+                            {busy ? "Opening…" : row.statusLabel}
+                          </button>
+                        )}
+                      </div>
                     </li>
                   );
                 })}

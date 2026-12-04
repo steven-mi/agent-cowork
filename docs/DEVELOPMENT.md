@@ -27,7 +27,7 @@ One command starts the FastAPI backend and the Vite UI (proxies `/api`):
 uv run uad dev                  # UI http://127.0.0.1:5173  ·  API :8787
 ```
 
-Useful flags: `--port`, `--ui-port`, `--no-open`. Ports must be in `1..65535`; if the API or UI port is already bound, the CLI exits before opening a browser (avoids a stale first-run tab from a prior instance).
+Useful flags: `--port`, `--ui-port`, `--no-open`, `--replace`, `--reuse`. `uad stop` ends our listener on `--host`/`--port`. Ports must be in `1..65535`; if the API or UI port is already bound, the CLI exits before opening a browser (avoids a stale first-run tab from a prior instance).
 
 ### Production mode from a checkout
 

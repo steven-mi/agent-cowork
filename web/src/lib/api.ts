@@ -173,6 +173,19 @@ export const api = {
         body: JSON.stringify(body),
       },
     ),
+  sendTurn: (
+    configurationId: string,
+    body: { content: string; provider?: ProviderKind },
+  ) =>
+    request<{
+      ok: boolean;
+      session: ChatSession;
+      adapter?: Record<string, unknown>;
+      error?: string | null;
+    }>(`/api/sessions/${encodeURIComponent(configurationId)}/turn`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   switchHarness: (
     configurationId: string,
     provider: ProviderKind,

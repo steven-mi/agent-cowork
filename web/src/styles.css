@@ -1156,63 +1156,105 @@ code {
 }
 
 .model-picker {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
+  align-items: center;
   min-width: 0;
   margin-left: auto;
 }
 
-.model-picker-label {
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--muted);
-  padding-right: 2px;
-}
-
-.model-picker-select {
-  appearance: none;
-  -webkit-appearance: none;
+.model-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(220px, 46vw);
   border: none;
   background: var(--fill);
   border-radius: var(--radius-pill);
-  padding: 6px 28px 6px 12px;
+  padding: 6px 10px 6px 12px;
+  font: inherit;
   font-size: 12.5px;
   font-weight: 500;
   letter-spacing: -0.014em;
   color: var(--ink);
-  max-width: min(220px, 46vw);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%236e788a' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
+  cursor: pointer;
   transition: background-color var(--ease), color var(--ease);
 }
 
-.model-picker-select:hover:not(:disabled) {
+.model-picker-trigger:hover:not(:disabled) {
   background-color: color-mix(in srgb, var(--fill) 70%, #fff);
 }
 
-.model-picker-select:focus {
+.model-picker-trigger:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.model-picker-select:disabled {
+.model-picker-trigger:disabled {
   opacity: 0.55;
   cursor: default;
 }
 
-.model-picker-hint {
-  margin: 0;
-  font-size: 10.5px;
-  letter-spacing: -0.01em;
+.model-picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-picker-chevron {
+  flex-shrink: 0;
   color: var(--muted);
-  text-align: right;
-  max-width: 220px;
-  line-height: 1.35;
+  transition: transform 140ms ease;
+}
+
+.model-picker-chevron.open {
+  transform: rotate(180deg);
+}
+
+.model-picker-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  min-width: max(100%, 180px);
+  max-width: min(280px, 70vw);
+  max-height: min(280px, 42vh);
+  overflow: auto;
+  background: #fff;
+  border: 0.5px solid var(--hairline-strong);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(26, 31, 40, 0.12);
+}
+
+.model-picker-option {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.014em;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.model-picker-option:hover,
+.model-picker-option:focus-visible {
+  background: var(--fill);
+  outline: none;
+}
+
+.model-picker-option.active {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
 }
 
 .harness-chip {
@@ -1286,15 +1328,8 @@ code {
   margin: 2px 0 6px;
 }
 
-.composer-workspace-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
 .composer-workspace-main {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1304,6 +1339,9 @@ code {
   border-radius: var(--radius-sm);
   padding: 4px 6px;
   text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
   transition: background var(--ease);
 }
 
@@ -1347,41 +1385,6 @@ code {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.composer-workspace-edit {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 2px 2px 0;
-}
-
-.composer-workspace-input {
-  width: 100%;
-  border: 0.5px solid var(--hairline-strong);
-  background: rgba(255, 255, 255, 0.85);
-  border-radius: var(--radius-sm);
-  padding: 6px 8px;
-  font-size: 12px;
-  font-family: var(--mono);
-  letter-spacing: -0.02em;
-}
-
-.composer-workspace-input:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--hairline));
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.composer-workspace-edit-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-}
-
-.composer-workspace-action {
-  padding: 4px 9px;
-  font-size: 11.5px;
 }
 
 .composer-workspace-error {
@@ -1733,21 +1736,40 @@ code {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   text-align: left;
   border: none;
   background: transparent;
   border-radius: 0;
-  padding: 14px 16px;
+  padding: 8px 10px 8px 6px;
 }
 
-.settings-harness-row:hover:not(:disabled),
-.settings-harness-row:focus-visible {
+.settings-harness-row:hover {
   background: var(--fill);
 }
 
-.settings-harness-row:disabled {
+.settings-harness-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  border: none;
+  background: transparent;
+  border-radius: 10px;
+  padding: 6px 10px;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.settings-harness-main:hover:not(:disabled),
+.settings-harness-main:focus-visible {
+  background: transparent;
+}
+
+.settings-harness-main:disabled {
   opacity: 0.65;
+  cursor: default;
 }
 
 .settings-harness-leading {
@@ -1794,6 +1816,22 @@ code {
   font-size: 12.5px;
   font-weight: 500;
   letter-spacing: -0.014em;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.settings-harness-status:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.settings-harness-status:hover:not(:disabled),
+.settings-harness-status:focus-visible {
+  background: rgba(26, 31, 40, 0.05);
 }
 
 .settings-harness-status.active {

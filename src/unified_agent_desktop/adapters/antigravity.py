@@ -6,23 +6,16 @@ Official surface: https://antigravity.google/docs/cli/headless/
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
-from pathlib import Path
 from typing import Any
 
 from .cli_model import append_model_flag
+from .spawn import extract_text_payload, resolve_binary as resolve_bin, run_command, workspace_cwd
 
 DEFAULT_BINARY = "agy"
 
 
 def resolve_binary(config: dict[str, Any] | None = None) -> str | None:
-    settings = (config or {}).get("settings") or {}
-    candidate = str(settings.get("cliPath") or DEFAULT_BINARY).strip() or DEFAULT_BINARY
-    path = Path(candidate)
-    if path.is_file():
-        return str(path)
-    return shutil.which(candidate)
+    return resolve_bin(config, DEFAULT_BINARY)
 
 
 def build_command(
@@ -106,34 +99,34 @@ def run_oneshot(
     cfg["settings"] = settings
     cmd = build_command(prompt, config=cfg, output_format="json")
 
-    cwd = cfg.get("workspacePath") or None
-    try:
-        completed = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            cwd=cwd if cwd and Path(str(cwd)).is_dir() else None,
-            check=False,
-        )
-    except FileNotFoundError:
-        return {"ok": False, "error": "agy binary disappeared", "command": cmd}
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "agy timed out", "command": cmd}
-
-    stdout = (completed.stdout or "").strip()
-    stderr = (completed.stderr or "").strip()
+    spawned = run_command(cmd, cwd=workspace_cwd(cfg), timeout=timeout)
+    stdout = (spawned.get("stdout") or "").strip()
+    stderr = (spawned.get("stderr") or "").strip()
     payload: Any = None
+    text = ""
     if stdout:
         try:
             payload = json.loads(stdout)
         except json.JSONDecodeError:
             payload = {"raw": stdout}
-
+            text = extract_text_payload(stdout)
+        else:
+            text = extract_text_payload(stdout)
+            if not text and isinstance(payload, dict):
+                for key in ("result", "response", "message", "text", "output"):
+                    value = payload.get(key)
+                    if isinstance(value, str) and value.strip():
+                        text = value.strip()
+                        break
+    ok = spawned.get("returncode") == 0 and bool(text)
     return {
-        "ok": completed.returncode == 0,
-        "returncode": completed.returncode,
+        "ok": ok,
+        "returncode": spawned.get("returncode"),
         "command": cmd,
         "result": payload,
         "stderr": stderr,
+        "stdout": stdout,
+        "text": text,
+        "error": None if ok else (spawned.get("error") or stderr or "agy returned no text"),
+        "provider": "antigravity",
     }
