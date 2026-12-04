@@ -29,6 +29,9 @@ dependencies = [
   "fastapi>=0.115.0",
   "uvicorn[standard]>=0.32.0",
   "cryptography>=43.0.0",
+  # FastAPI 0.165.x telemetry calls get_logger with positional args; OTel 1.46
+  # changed that API and every ASGI request 500s. Pin until FastAPI catches up.
+  "opentelemetry-api>=1.0,<1.46",
 ]
 
 [project.optional-dependencies]
