@@ -95,6 +95,13 @@ export interface UsageSnapshot {
   spent?: number;
   tokensIn?: number;
   tokensOut?: number;
+  /** 0–100 share of the account/session envelope used so far. */
+  percentUsed?: number;
+  /** Currency amount spent in this session (stub until adapters). */
+  sessionSpent?: number;
+  /** Session share of the harness envelope, 0–100. */
+  sessionPercent?: number;
+  currency?: string;
   source: "vendor_admin" | "session_stream" | "deep_link_only" | "stub";
   confidence: "high" | "low";
   vendorLabel?: string;
@@ -109,6 +116,28 @@ export interface AdapterStatus {
   message: string;
 }
 
+export interface HostIdentity {
+  username: string;
+  hostname: string;
+  displayName: string;
+  initials: string;
+  os: string;
+  avatarDataUrl?: string | null;
+}
+
+export interface HarnessBudgetRow {
+  provider: ProviderKind;
+  label: string;
+  percentUsed: number;
+  present: boolean;
+  source: UsageSnapshot["source"];
+}
+
+export interface HarnessBudgetSummary {
+  asOf: string;
+  rows: HarnessBudgetRow[];
+}
+
 export const PROVIDER_LABELS: Record<ProviderKind, string> = {
   "claude-code": "Claude Code",
   codex: "OpenAI Codex",
@@ -116,10 +145,16 @@ export const PROVIDER_LABELS: Record<ProviderKind, string> = {
   antigravity: "Antigravity",
 };
 
-export const PROVIDER_ORDER: ProviderKind[] = [
+/** Core harnesses shown in the composer picker; Antigravity appends when present. */
+export const CORE_HARNESSES: ProviderKind[] = [
   "claude-code",
   "codex",
   "cursor",
+];
+
+/** Full provider order including Antigravity (settings / detection). */
+export const PROVIDER_ORDER: ProviderKind[] = [
+  ...CORE_HARNESSES,
   "antigravity",
 ];
 

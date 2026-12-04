@@ -4,10 +4,13 @@ import { ChatShell } from "./components/ChatShell";
 import { ConfigEditor } from "./components/ConfigEditor";
 import { ConfigSidebar } from "./components/ConfigSidebar";
 import { FirstRun } from "./components/FirstRun";
+import { SettingsPage } from "./components/SettingsPage";
 import { api } from "./lib/api";
 import type {
   AgentConfiguration,
   AppState,
+  HostIdentity,
+  ProviderKind,
   UsageSnapshot,
 } from "../../shared/types";
 
@@ -18,6 +21,9 @@ export default function App() {
   const [dataDir, setDataDir] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [usage, setUsage] = useState<UsageSnapshot | null>(null);
+  const [harness, setHarness] = useState<ProviderKind>("claude-code");
+  const [view, setView] = useState<"chat" | "settings">("chat");
+  const [identity, setIdentity] = useState<HostIdentity | null>(null);
 
   const refresh = useCallback(async () => {
     const [next, dir] = await Promise.all([api.getState(), api.dataDir()]);
@@ -35,6 +41,10 @@ export default function App() {
     );
   }, [refresh]);
 
+  useEffect(() => {
+    void api.hostIdentity().then(setIdentity).catch(() => setIdentity(null));
+  }, []);
+
   const selected = useMemo(
     () => state?.configurations.find((c) => c.id === selectedId) ?? null,
     [state, selectedId],
@@ -44,6 +54,25 @@ export default function App() {
     () => state?.configurations.find((c) => c.id === editingId) ?? null,
     [state, editingId],
   );
+
+  useEffect(() => {
+    if (selected) setHarness(selected.provider);
+  }, [selected]);
+
+  async function changeConfigProvider(provider: ProviderKind) {
+    if (!selected) {
+      setHarness(provider);
+      return;
+    }
+    const next: AgentConfiguration = {
+      ...selected,
+      provider,
+      updatedAt: new Date().toISOString(),
+    };
+    await api.upsertConfiguration(next);
+    setHarness(provider);
+    await refresh();
+  }
 
   if (error) {
     return (
@@ -79,26 +108,63 @@ export default function App() {
         configs={state.configurations}
         selectedId={selectedId}
         dataDir={dataDir}
-        onSelect={setSelectedId}
-        onCreated={(config: AgentConfiguration) => {
-          void refresh().then(() => setSelectedId(config.id));
+        defaultProvider={harness === "antigravity" ? "claude-code" : harness}
+        settingsOpen={view === "settings"}
+        onSelect={(id) => {
+          setView("chat");
+          setSelectedId(id);
         }}
-        onEdit={setEditingId}
+        onCreated={(config: AgentConfiguration) => {
+          void refresh().then(() => {
+            setView("chat");
+            setSelectedId(config.id);
+          });
+        }}
+        onEdit={(id) => {
+          setView("chat");
+          setEditingId(id);
+        }}
+        onOpenSettings={() => {
+          setEditingId(null);
+          setView("settings");
+        }}
       />
       <div className="main-column">
-        {editing ? (
-          <ConfigEditor
-            config={editing}
-            onSaved={() => void refresh()}
-            onDeleted={() => {
-              setEditingId(null);
-              void refresh();
+        {view === "settings" ? (
+          <SettingsPage
+            configs={state.configurations}
+            dataDir={dataDir}
+            identity={identity}
+            onEditConfig={(id) => {
+              setView("chat");
+              setEditingId(id);
+              setSelectedId(id);
             }}
-            onClose={() => setEditingId(null)}
+            onClose={() => setView("chat")}
           />
-        ) : null}
-        <ChatShell config={selected} usage={usage} />
-        <BudgetPanel config={selected} onUsage={setUsage} />
+        ) : (
+          <>
+            {editing ? (
+              <ConfigEditor
+                config={editing}
+                onSaved={() => void refresh()}
+                onDeleted={() => {
+                  setEditingId(null);
+                  void refresh();
+                }}
+                onClose={() => setEditingId(null)}
+              />
+            ) : null}
+            <ChatShell
+              config={selected}
+              usage={usage}
+              harness={harness}
+              onHarnessChange={setHarness}
+              onConfigProviderChange={(p) => void changeConfigProvider(p)}
+            />
+            <BudgetPanel config={selected} onUsage={setUsage} />
+          </>
+        )}
       </div>
     </div>
   );
