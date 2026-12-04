@@ -28,9 +28,11 @@ from agent_cowork.adapters.registry import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SHARED_REGISTRY = REPO_ROOT / "shared" / "harness-registry.json"
-PACKAGED_REGISTRY = (
+# Packaged wheels get this via hatch force-include — do not commit a copy here.
+PACKAGE_TREE_REGISTRY = (
     REPO_ROOT / "agent_cowork" / "adapters" / "harness-registry.json"
 )
+PYPROJECT = REPO_ROOT / "pyproject.toml"
 
 
 class FakeHarness(Harness):
@@ -100,12 +102,24 @@ REQUIRED_METHODS = (
 )
 
 
-def test_shared_and_packaged_registry_match() -> None:
+def test_shared_registry_is_sole_source_of_truth() -> None:
+    """``shared/`` is canonical; hatch force-includes it into wheels.
+
+    A committed copy under ``agent_cowork/adapters/`` would collide with the
+    force-include and break ``python -m build`` / hatchling.
+    """
     assert SHARED_REGISTRY.is_file()
-    assert PACKAGED_REGISTRY.is_file()
+    assert not PACKAGE_TREE_REGISTRY.exists()
     shared = json.loads(SHARED_REGISTRY.read_text(encoding="utf-8"))
-    packaged = json.loads(PACKAGED_REGISTRY.read_text(encoding="utf-8"))
-    assert shared == packaged
+    assert isinstance(shared, dict)
+    assert "order" in shared and "harnesses" in shared
+
+    pyproject = PYPROJECT.read_text(encoding="utf-8")
+    assert "[tool.hatch.build.targets.wheel.force-include]" in pyproject
+    assert (
+        '"shared/harness-registry.json" = "agent_cowork/adapters/harness-registry.json"'
+        in pyproject
+    )
 
 
 def test_registry_json_path_prefers_shared() -> None:
