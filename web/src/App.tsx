@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BudgetPanel } from "./components/BudgetPanel";
 import { ChatShell } from "./components/ChatShell";
 import { ConfigSidebar } from "./components/ConfigSidebar";
@@ -20,6 +20,12 @@ import {
   settingsPath,
   usagePath,
 } from "./lib/routes";
+import {
+  forgetUnreadChat,
+  loadUnreadChats,
+  markChatRead,
+  markChatUnread,
+} from "./lib/unreadChats";
 import type {
   AgentConfiguration,
   AppState,
@@ -45,6 +51,14 @@ export default function App() {
   const [focusMessageId, setFocusMessageId] = useState<string | null>(null);
   /** Chat with an in-flight / streaming turn — drives sidebar progress dot. */
   const [workingChatId, setWorkingChatId] = useState<string | null>(null);
+  /** Finished turns not yet opened — static unread dots in the sidebar. */
+  const [unreadChatIds, setUnreadChatIds] = useState<Set<string>>(() =>
+    loadUnreadChats(),
+  );
+  /** Session last-activity times for sidebar dates / sort. */
+  const [lastUpdatedById, setLastUpdatedById] = useState<Map<string, string>>(
+    () => new Map(),
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem("uad.sidebarCollapsed") === "1";
@@ -68,6 +82,8 @@ export default function App() {
   const view = route.name;
   const selectedId =
     route.name === "chat" ? route.configurationId : null;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
   const settingsProvider =
     route.name === "settings" ? route.provider : null;
   const usageProvider =
@@ -83,6 +99,11 @@ export default function App() {
     setDataDir(dir.path);
     const withMessages = new Set(sessions.map((s) => s.configurationId));
     setListedIds(withMessages);
+    const updated = new Map<string, string>();
+    for (const s of sessions) {
+      if (s.updatedAt) updated.set(s.configurationId, s.updatedAt);
+    }
+    setLastUpdatedById(updated);
   }, []);
 
   useEffect(() => {
@@ -204,9 +225,22 @@ export default function App() {
         if (working) return configurationId;
         return prev === configurationId ? null : prev;
       });
+      if (!working && selectedIdRef.current !== configurationId) {
+        // Finished while another chat (or no chat) is open — keep unread.
+        setUnreadChatIds(markChatUnread(configurationId));
+      }
     },
     [],
   );
+
+  // Opening a chat clears its unread marker.
+  useEffect(() => {
+    if (!selectedId) return;
+    setUnreadChatIds((prev) => {
+      if (!prev.has(selectedId)) return prev;
+      return markChatRead(selectedId);
+    });
+  }, [selectedId]);
 
   // Clear sheet editor when leaving chat routes.
   useEffect(() => {
@@ -261,6 +295,8 @@ export default function App() {
         collapsed={sidebarCollapsed}
         onToggleCollapsed={toggleSidebarCollapsed}
         workingChatId={workingChatId}
+        unreadChatIds={unreadChatIds}
+        lastUpdatedById={lastUpdatedById}
         onSelect={(id) => {
           goChat(id);
         }}
@@ -272,6 +308,7 @@ export default function App() {
         onDeleted={(id) => {
           setEditingId((prev) => (prev === id ? null : prev));
           setWorkingChatId((prev) => (prev === id ? null : prev));
+          setUnreadChatIds(forgetUnreadChat(id));
           void refresh().then(() => {
             if (selectedId === id) goChat(null);
           });

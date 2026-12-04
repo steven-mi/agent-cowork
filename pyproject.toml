@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agent-cowork"
-version = "0.1.0"
+version = "0.1.1"
 description = "Local CLI that serves a browser UI and bridges Claude Code, Codex, Cursor, and Antigravity on your machine."
 readme = "README.md"
 license = "MIT"

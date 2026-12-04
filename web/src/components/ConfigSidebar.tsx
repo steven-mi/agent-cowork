@@ -28,6 +28,8 @@ import type {
 } from "../../../shared/types";
 import { PROVIDER_LABELS } from "../../../shared/types";
 
+const EMPTY_UNREAD: ReadonlySet<string> = new Set();
+
 interface Props {
   /** Chats with at least one message — shown in Recent / Projects. */
   configs: AgentConfiguration[];
@@ -39,6 +41,13 @@ interface Props {
   usageOpen?: boolean;
   /** Configuration id with an in-flight / streaming turn (sidebar status dot). */
   workingChatId?: string | null;
+  /** Chats with a finished turn the user has not opened yet. */
+  unreadChatIds?: ReadonlySet<string>;
+  /**
+   * Last activity timestamps from session summaries (preferred over
+   * configuration.updatedAt, which lags assistant replies).
+   */
+  lastUpdatedById?: ReadonlyMap<string, string>;
   /** When true, render a compact rail instead of the full navbar. */
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
@@ -63,10 +72,20 @@ interface ProjectGroup {
 
 const PROJECTS_COLLAPSE_KEY = "uad.collapsedProjects";
 
-function recentFirst(configs: AgentConfiguration[]): AgentConfiguration[] {
+function activityAt(
+  config: AgentConfiguration,
+  lastUpdatedById?: ReadonlyMap<string, string>,
+): string | undefined {
+  return lastUpdatedById?.get(config.id) || config.updatedAt || config.createdAt;
+}
+
+function recentFirst(
+  configs: AgentConfiguration[],
+  lastUpdatedById?: ReadonlyMap<string, string>,
+): AgentConfiguration[] {
   return [...configs].sort((a, b) => {
-    const ta = Date.parse(a.updatedAt || a.createdAt || "") || 0;
-    const tb = Date.parse(b.updatedAt || b.createdAt || "") || 0;
+    const ta = Date.parse(activityAt(a, lastUpdatedById) || "") || 0;
+    const tb = Date.parse(activityAt(b, lastUpdatedById) || "") || 0;
     return tb - ta;
   });
 }
@@ -86,6 +105,14 @@ function shortLabel(provider: ProviderKind): string {
   }
 }
 
+function formatClock(d: Date): string {
+  return d.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** Always include clock time; prefix with a relative day when not today. */
 function formatChatDate(iso: string | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -96,27 +123,26 @@ function formatChatDate(iso: string | undefined): string {
   const dayDiff = Math.round(
     (startOfToday.getTime() - startOfThat.getTime()) / 86_400_000,
   );
-  if (dayDiff === 0) {
-    return d.toLocaleTimeString(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  }
-  if (dayDiff === 1) return "Yesterday";
+  const clock = formatClock(d);
+  if (dayDiff === 0) return clock;
+  if (dayDiff === 1) return `Yesterday ${clock}`;
   if (dayDiff > 1 && dayDiff < 7) {
-    return d.toLocaleDateString(undefined, { weekday: "short" });
+    const weekday = d.toLocaleDateString(undefined, { weekday: "short" });
+    return `${weekday} ${clock}`;
   }
   if (d.getFullYear() === now.getFullYear()) {
-    return d.toLocaleDateString(undefined, {
+    const day = d.toLocaleDateString(undefined, {
       month: "short",
       day: "numeric",
     });
+    return `${day} ${clock}`;
   }
-  return d.toLocaleDateString(undefined, {
+  const day = d.toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
+  return `${day} ${clock}`;
 }
 
 function loadCollapsedProjects(): Set<string> {
@@ -131,7 +157,10 @@ function loadCollapsedProjects(): Set<string> {
   }
 }
 
-function groupByProject(configs: AgentConfiguration[]): ProjectGroup[] {
+function groupByProject(
+  configs: AgentConfiguration[],
+  lastUpdatedById?: ReadonlyMap<string, string>,
+): ProjectGroup[] {
   const map = new Map<string, AgentConfiguration[]>();
   for (const c of configs) {
     const path = (c.workspacePath || "").trim();
@@ -142,9 +171,8 @@ function groupByProject(configs: AgentConfiguration[]): ProjectGroup[] {
   }
   const groups: ProjectGroup[] = [];
   for (const [path, items] of map) {
-    const sorted = recentFirst(items);
-    const latestAt =
-      Date.parse(sorted[0]?.updatedAt || sorted[0]?.createdAt || "") || 0;
+    const sorted = recentFirst(items, lastUpdatedById);
+    const latestAt = Date.parse(activityAt(sorted[0], lastUpdatedById) || "") || 0;
     groups.push({
       path,
       label: workspaceFolderName(path) || path,
@@ -165,6 +193,8 @@ export function ConfigSidebar({
   settingsOpen,
   usageOpen = false,
   workingChatId = null,
+  unreadChatIds,
+  lastUpdatedById,
   collapsed = false,
   onToggleCollapsed,
   onSelect,
@@ -175,6 +205,7 @@ export function ConfigSidebar({
   onNeedHarness,
   onJumpToMessage,
 }: Props) {
+  const unread = unreadChatIds ?? EMPTY_UNREAD;
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
   const [budgets, setBudgets] = useState<HarnessBudgetRow[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -316,10 +347,14 @@ export function ConfigSidebar({
     () =>
       recentFirst(
         configs.filter((c) => !(c.workspacePath || "").trim()),
+        lastUpdatedById,
       ),
-    [configs],
+    [configs, lastUpdatedById],
   );
-  const projectGroups = useMemo(() => groupByProject(configs), [configs]);
+  const projectGroups = useMemo(
+    () => groupByProject(configs, lastUpdatedById),
+    [configs, lastUpdatedById],
+  );
   const hiddenSet = useMemo(() => new Set(hiddenPaths), [hiddenPaths]);
   const visibleProjectGroups = useMemo(
     () => projectGroups.filter((g) => !hiddenSet.has(g.path)),
@@ -616,6 +651,8 @@ export function ConfigSidebar({
                               !usageOpen
                             }
                             working={workingChatId === c.id}
+                            unread={unread.has(c.id)}
+                            lastUpdatedAt={activityAt(c, lastUpdatedById)}
                             deleting={deletingId === c.id}
                             onSelect={() => selectChat(c.id)}
                             onDelete={() => void deleteChat(c.id, c.name)}
@@ -691,6 +728,8 @@ export function ConfigSidebar({
                   selectedId === c.id && !settingsOpen && !usageOpen
                 }
                 working={workingChatId === c.id}
+                unread={unread.has(c.id)}
+                lastUpdatedAt={activityAt(c, lastUpdatedById)}
                 deleting={deletingId === c.id}
                 onSelect={() => selectChat(c.id)}
                 onDelete={() => void deleteChat(c.id, c.name)}
@@ -816,6 +855,8 @@ function SessionRow({
   config,
   active,
   working = false,
+  unread = false,
+  lastUpdatedAt,
   deleting,
   onSelect,
   onDelete,
@@ -824,23 +865,31 @@ function SessionRow({
   config: AgentConfiguration;
   active: boolean;
   working?: boolean;
+  unread?: boolean;
+  lastUpdatedAt?: string;
   deleting?: boolean;
   onSelect: () => void;
   onDelete: () => void;
   nested?: boolean;
 }) {
-  const when = config.updatedAt || config.createdAt;
+  const when = lastUpdatedAt || config.updatedAt || config.createdAt;
   const dateLabel = formatChatDate(when);
+  const showUnread = unread && !working;
+  const statusTitle = working
+    ? `${config.name} (working)`
+    : showUnread
+      ? `${config.name} (unread)`
+      : config.name;
   return (
     <div
-      className={`session-item ${nested ? "nested" : ""} ${active ? "active" : ""} ${working ? "working" : ""} ${deleting ? "deleting" : ""}`}
+      className={`session-item ${nested ? "nested" : ""} ${active ? "active" : ""} ${working ? "working" : ""} ${showUnread ? "unread" : ""} ${deleting ? "deleting" : ""}`}
       aria-busy={working || undefined}
     >
       <button
         type="button"
         className="session-item-main"
         onClick={onSelect}
-        title={working ? `${config.name} (working)` : config.name}
+        title={statusTitle}
       >
         <div className="session-item-row">
           <div className="session-item-title">
@@ -849,6 +898,12 @@ function SessionRow({
                 className="session-working-dot"
                 aria-label="Working"
                 title="Working"
+              />
+            ) : showUnread ? (
+              <span
+                className="session-unread-dot"
+                aria-label="Unread"
+                title="Unread"
               />
             ) : null}
             <div className="name">{config.name}</div>

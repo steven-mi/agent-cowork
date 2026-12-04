@@ -943,13 +943,21 @@ code {
   white-space: nowrap;
 }
 
-.session-working-dot {
+.session-working-dot,
+.session-unread-dot {
   flex-shrink: 0;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--accent) 72%, var(--muted));
+}
+
+.session-working-dot {
   animation: session-working-pulse 1.35s ease-in-out infinite;
+}
+
+.session-unread-dot {
+  opacity: 0.92;
 }
 
 @keyframes session-working-pulse {
