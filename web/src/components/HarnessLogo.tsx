@@ -3,7 +3,6 @@ import antigravityMark from "../assets/harness/antigravity.svg";
 import claudeMark from "../assets/harness/claude-code.svg";
 import codexMark from "../assets/harness/codex.svg";
 import cursorMark from "../assets/harness/cursor.svg";
-import piMark from "../assets/harness/pi.svg";
 
 interface Props {
   provider: ProviderKind;
@@ -16,7 +15,6 @@ const MARKS: Record<ProviderKind, string> = {
   codex: codexMark,
   cursor: cursorMark,
   antigravity: antigravityMark,
-  pi: piMark,
 };
 
 /**

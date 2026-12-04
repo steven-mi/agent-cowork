@@ -29,7 +29,7 @@ assert(
   pathFor({ name: "chat", configurationId: "x y" }) === "/chat/x%20y",
   "encode chat id",
 );
-assert(settingsPath("pi") === "/settings/pi", "settingsPath");
+assert(settingsPath("antigravity") === "/settings/antigravity", "settingsPath");
 assert(chatPath() === "/chat", "chatPath default");
 
 console.log("routes.test.ts: ok");

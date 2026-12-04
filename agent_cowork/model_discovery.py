@@ -428,67 +428,11 @@ def discover_antigravity(config: dict[str, Any] | None = None) -> dict[str, Any]
     return _fallback("antigravity", query=query, error=err)
 
 
-def _parse_pi_models(text: str) -> list[dict[str, str]]:
-    """Parse ``pi --list-models`` table: provider | model | context | …"""
-    rows: list[dict[str, str]] = []
-    for raw in text.splitlines():
-        line = _strip_ansi(raw).rstrip()
-        if not line.strip():
-            continue
-        lower = line.strip().lower()
-        if lower.startswith("provider") and "model" in lower:
-            continue
-        if lower.startswith(("no models", "warning:", "error")):
-            continue
-        # Columns are space-padded; split on 2+ spaces first.
-        parts = re.split(r"\s{2,}", line.strip())
-        if len(parts) < 2:
-            tokens = line.split()
-            if len(tokens) < 2:
-                continue
-            provider, model = tokens[0], tokens[1]
-        else:
-            provider, model = parts[0].strip(), parts[1].strip()
-        if not provider or not model:
-            continue
-        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._:+/-]*$", model):
-            continue
-        # Pi accepts provider/id (and fuzzy bare ids); store the unambiguous form.
-        mid = f"{provider}/{model}" if "/" not in model else model
-        label = f"{provider} · {model}" if mid != model else model
-        rows.append({"id": mid, "label": label})
-    return _with_default(rows)
-
-
-def discover_pi(config: dict[str, Any] | None = None) -> dict[str, Any]:
-    """List via ``pi --list-models`` (docs); fall back to static catalog."""
-    binary = _resolve_binary(config, "pi")
-    query = "pi --list-models"
-    if not binary:
-        return _fallback("pi", query=query, error="pi not on PATH")
-
-    code, stdout, stderr = _run_cli([binary, "--list-models"])
-    query = f"{Path(binary).name} --list-models"
-    options = _parse_pi_models(stdout)
-    if options and len(options) > 1:
-        return {
-            "provider": "pi",
-            "options": options,
-            "source": "pi_list_models",
-            "query": query,
-            "error": None,
-            "live": True,
-        }
-    err = (stderr or stdout or f"exit {code}").strip()[:300] or "empty model list"
-    return _fallback("pi", query=query, error=err)
-
-
 _DISCOVERERS = {
     "claude-code": discover_claude_code,
     "codex": discover_codex,
     "cursor": discover_cursor,
     "antigravity": discover_antigravity,
-    "pi": discover_pi,
 }
 
 

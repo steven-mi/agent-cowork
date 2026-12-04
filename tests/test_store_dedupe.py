@@ -37,14 +37,14 @@ def test_get_or_create_makes_only_one(data_dir: Path) -> None:
 
 
 def test_upsert_allows_second_chat_for_provider(data_dir: Path) -> None:
-    first = store.upsert_configuration(store.create_blank_configuration("pi"))
+    first = store.upsert_configuration(store.create_blank_configuration("antigravity"))
     second = store.upsert_configuration(
-        store.create_blank_configuration("pi", "Pi again")
+        store.create_blank_configuration("antigravity", "Antigravity again")
     )
     assert second["id"] != first["id"]
-    assert second["name"] == "Pi again"
+    assert second["name"] == "Antigravity again"
     state = store.load_state()
-    assert len([c for c in state["configurations"] if c["provider"] == "pi"]) == 2
+    assert len([c for c in state["configurations"] if c["provider"] == "antigravity"]) == 2
 
 
 def test_create_chat_reuses_empty_draft(data_dir: Path) -> None:

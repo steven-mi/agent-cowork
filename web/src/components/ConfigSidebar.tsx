@@ -69,8 +69,6 @@ function shortLabel(provider: ProviderKind): string {
       return "Cursor";
     case "antigravity":
       return "Antigravity";
-    case "pi":
-      return "Pi";
     default:
       return PROVIDER_LABELS[provider];
   }

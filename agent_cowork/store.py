@@ -15,12 +15,11 @@ PROVIDER_LABELS = {
     "codex": "OpenAI Codex",
     "cursor": "Cursor",
     "antigravity": "Antigravity",
-    "pi": "Pi",
 }
 
 SUPPORTED_PROVIDERS = set(PROVIDER_LABELS)
 CORE_PROVIDERS = ("claude-code", "codex", "cursor")
-ALL_PROVIDERS = (*CORE_PROVIDERS, "antigravity", "pi")
+ALL_PROVIDERS = (*CORE_PROVIDERS, "antigravity")
 
 HARNESS_STATUS_LABELS = {
     "not_configured": "Not Configured",
@@ -50,11 +49,6 @@ HARNESS_SETUP_INSTRUCTIONS: dict[str, list[str]] = {
         "Sign in via the CLI if prompted (see antigravity.google docs).",
         "Return here to finish the Agent Cowork profile.",
     ],
-    "pi": [
-        "Install Pi: `curl -fsSL https://pi.dev/install.sh | sh` (or npm `@earendil-works/pi-coding-agent`).",
-        "Run `pi` in a project folder and use `/login` to connect a model provider.",
-        "Return here to finish the Agent Cowork profile (binary defaults to `pi`).",
-    ],
 }
 
 
@@ -77,13 +71,34 @@ def empty_state() -> dict[str, Any]:
     }
 
 
+def _prune_unsupported_providers(state: dict[str, Any]) -> dict[str, Any]:
+    """Drop removed harness profiles (e.g. legacy Pi) from persisted state."""
+    configs = [
+        c
+        for c in (state.get("configurations") or [])
+        if isinstance(c, dict) and c.get("provider") in SUPPORTED_PROVIDERS
+    ]
+    meta = dict(state.get("meta") or {})
+    reused = [
+        p for p in (meta.get("reusedProviders") or []) if p in SUPPORTED_PROVIDERS
+    ]
+    harness_models = {
+        k: v
+        for k, v in dict(meta.get("harnessModels") or {}).items()
+        if k in SUPPORTED_PROVIDERS
+    }
+    meta["reusedProviders"] = reused
+    meta["harnessModels"] = harness_models
+    return {**state, "meta": meta, "configurations": configs}
+
+
 def load_state() -> dict[str, Any]:
     path = state_path()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or "meta" not in data or "configurations" not in data:
             return empty_state()
-        return data
+        return _prune_unsupported_providers(data)
     except (OSError, json.JSONDecodeError):
         return empty_state()
 
@@ -102,7 +117,6 @@ PROVIDER_CLI_NAMES: dict[str, tuple[str, ...]] = {
     "codex": ("codex",),
     "cursor": ("cursor-agent", "agent"),
     "antigravity": ("agy",),
-    "pi": ("pi",),
 }
 
 
@@ -118,8 +132,6 @@ def default_settings(provider: str) -> dict[str, Any]:
             "outputFormat": "stream-json",
             "sandbox": False,
         }
-    if provider == "pi":
-        return {"cliPath": "pi", "printMode": True}
     return {"agentPath": "cursor-agent", "mode": "agent"}
 
 

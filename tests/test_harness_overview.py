@@ -19,7 +19,7 @@ def test_overview_lists_all_harnesses_not_configured(data_dir: Path) -> None:
     overview = store.harness_overview()
     assert overview["firstRunCompleted"] is False
     providers = [row["provider"] for row in overview["rows"]]
-    assert providers == ["claude-code", "codex", "cursor", "antigravity", "pi"]
+    assert providers == ["claude-code", "codex", "cursor", "antigravity"]
     assert all(row["status"] == "not_configured" for row in overview["rows"])
     assert all(row["statusLabel"] == "Not Configured" for row in overview["rows"])
     assert all(row["enabled"] is False for row in overview["rows"])
@@ -44,7 +44,7 @@ def test_overview_active_and_deactivated(data_dir: Path) -> None:
     assert by_provider["codex"]["enabled"] is False
     assert by_provider["codex"]["configId"] == deactivated["id"]
     assert by_provider["cursor"]["status"] == "not_configured"
-    assert by_provider["pi"]["status"] == "not_configured"
+    assert by_provider["antigravity"]["status"] == "not_configured"
 
 
 def test_overview_marks_detected_and_reused(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -100,10 +100,10 @@ def test_budget_summary_only_active_harnesses(data_dir: Path) -> None:
     off = store.create_blank_configuration("codex")
     off["enabled"] = False
     store.upsert_configuration(off)
-    store.upsert_configuration(store.create_blank_configuration("pi"))
+    store.upsert_configuration(store.create_blank_configuration("antigravity"))
     summary = store.harness_budget_summary()
     providers = [row["provider"] for row in summary["rows"]]
     # Deactivated configs still count as present in store filter (enabled check).
     assert "claude-code" in providers
-    assert "pi" in providers
+    assert "antigravity" in providers
     assert "codex" not in providers

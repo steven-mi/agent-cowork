@@ -160,46 +160,6 @@ def test_discover_antigravity_cli(
     assert any(o["id"] == "gemini-4-neon-medium" for o in result["options"])
 
 
-def test_parse_pi_models() -> None:
-    text = """
-provider   model              context  max-out  thinking  images
-anthropic  claude-sonnet-5-5  200K     64K      yes       yes
-openai     gpt-5.4            128K     16K      yes       no
-google     gemini-3.1-pro     1M       8K       yes       yes
-"""
-    options = md._parse_pi_models(text)
-    ids = [o["id"] for o in options]
-    assert ids[0] == "default"
-    assert "anthropic/claude-sonnet-5-5" in ids
-    assert "openai/gpt-5.4" in ids
-    assert "google/gemini-3.1-pro" in ids
-
-
-def test_discover_pi_uses_list_models(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    binary = tmp_path / "pi"
-    binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    binary.chmod(0o755)
-
-    def fake_run(cmd, **kwargs):  # type: ignore[no-untyped-def]
-        assert cmd == [str(binary), "--list-models"]
-        return (
-            0,
-            "provider   model\n"
-            "anthropic  claude-opus-5-5\n"
-            "openai     gpt-5.4\n",
-            "",
-        )
-
-    monkeypatch.setattr(md, "_resolve_binary", lambda config, *c: str(binary))
-    monkeypatch.setattr(md, "_run_cli", fake_run)
-    result = md.discover_pi()
-    assert result["live"] is True
-    assert result["source"] == "pi_list_models"
-    assert any(o["id"] == "anthropic/claude-opus-5-5" for o in result["options"])
-
-
 def test_discover_all_models_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         md,
