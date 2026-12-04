@@ -66,10 +66,11 @@ def format_harness_error(provider: str, error: str | None) -> str:
         or "agent login" in lower
     ):
         return (
-            "Cursor authentication required. Run `agent login` (or "
-            "`cursor-agent login`) in a terminal, or set CURSOR_API_KEY in the "
-            "environment that starts Agent Cowork. Then open Settings → Cursor "
-            "and retry."
+            "Cursor authentication required. With a user-installed agent CLI on "
+            "PATH, run `agent login` (or `cursor-agent login`), or set "
+            "CURSOR_API_KEY in the environment that starts Agent Cowork. "
+            "Agent Cowork does not install the CLI — open Settings → Cursor if "
+            "you still need the install steps."
         )
     return text
 

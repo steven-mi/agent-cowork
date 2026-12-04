@@ -145,6 +145,7 @@ export const api = {
     return request<{
       ok: boolean;
       authenticated: boolean;
+      cliAvailable?: boolean;
       message: string;
       command?: string[];
       error?: string | null;
@@ -154,6 +155,7 @@ export const api = {
     request<{
       ok: boolean;
       authenticated: boolean;
+      cliAvailable?: boolean;
       message: string;
       error?: string | null;
       command?: string[];

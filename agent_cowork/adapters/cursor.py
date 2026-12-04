@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from .cli_model import append_model_flag
 from .spawn import (
     extract_text_payload,
     is_conversation_only,
-    resolve_binary,
     resolve_run_cwd,
     run_command,
 )
@@ -24,13 +25,78 @@ DEFAULT_BINARIES = ("cursor-agent", "agent")
 _BANNED_FLAGS = frozenset({"--trust"})
 
 
+def is_cursor_app_bundled_cli(path: str | Path) -> bool:
+    """True for Cursor IDE / agent-worker nested CLIs — not a user install.
+
+    Example (macOS): ``…/Application Support/Cursor/User/globalStorage/
+    anysphere.cursor-agent-worker/agent-cli/…/cursor-agent``.
+    Those binaries can appear on PATH when Agent Cowork is launched from a
+    Cursor worker, but they are not a standalone ``curl https://cursor.com/install``
+    install and must not count as “detected”.
+    """
+    norm = Path(path).expanduser().as_posix().lower().replace("\\", "/")
+    if "anysphere.cursor-agent-worker" in norm:
+        return True
+    parts = [p for p in norm.split("/") if p]
+    if "agent-cli" not in parts:
+        return False
+    joined = "/".join(parts)
+    if "application support/cursor/" in joined:
+        return True
+    if "/cursor/user/globalstorage/" in f"/{joined}/":
+        return True
+    # Windows-style Roaming/Local Cursor trees.
+    if "/appdata/roaming/cursor/" in f"/{joined}/" or "/appdata/local/cursor/" in f"/{joined}/":
+        return True
+    return False
+
+
+def which_user_cursor_cli() -> str | None:
+    """Return a user-installed ``cursor-agent`` / ``agent`` on PATH, if any.
+
+    Ignores Cursor app-bundled agent-cli trees. Prefer ``cursor-agent`` so a
+    generic ``agent`` binary from another tool is less likely to win.
+    """
+    for name in DEFAULT_BINARIES:
+        found = shutil.which(name)
+        if found and not is_cursor_app_bundled_cli(found):
+            return found
+    return None
+
+
+def _basename_ok(name: str) -> bool:
+    base = Path(name).name.lower()
+    allowed = {item.lower() for item in DEFAULT_BINARIES}
+    if base in allowed:
+        return True
+    return any(base.startswith(f"{item.lower()}-") for item in DEFAULT_BINARIES)
+
+
 def resolve_binary_for(config: dict[str, Any] | None = None) -> str | None:
-    return resolve_binary(
-        config,
-        *DEFAULT_BINARIES,
-        settings_keys=("agentPath", "cliPath"),
-        accept_basenames=DEFAULT_BINARIES,
-    )
+    """Resolve Cursor CLI: explicit profile path, else user-installed PATH binary.
+
+    Explicit ``settings.agentPath`` / ``cliPath`` values the user configured are
+    honored even when they point at an unusual location. PATH discovery never
+    accepts the Cursor app-bundled agent-cli.
+    """
+    settings = (config or {}).get("settings") or {}
+    seen: set[str] = set()
+    for key in ("agentPath", "cliPath"):
+        custom = str(settings.get(key) or "").strip()
+        if not custom or custom in seen or not _basename_ok(custom):
+            continue
+        seen.add(custom)
+        path = Path(custom).expanduser()
+        if path.is_file() and os.access(path, os.X_OK):
+            # Explicit configured path — user chose it.
+            return str(path)
+        found = shutil.which(custom)
+        if found:
+            # Bare name in settings still goes through PATH — skip app-bundled.
+            if Path(custom).name == custom and is_cursor_app_bundled_cli(found):
+                continue
+            return found
+    return which_user_cursor_cli()
 
 
 @lru_cache(maxsize=8)
@@ -147,8 +213,11 @@ def adapter_status(config: dict[str, Any] | None = None) -> dict[str, Any]:
         "binary": None,
         "commandExample": example,
         "message": (
-            "cursor-agent/agent not on PATH. Install the Cursor CLI and sign in, "
-            "or set settings.agentPath."
+            "cursor-agent/agent not on PATH. Install the Cursor agent CLI yourself "
+            "(`curl https://cursor.com/install -fsS | bash`), ensure it is on PATH "
+            "(often ~/.local/bin), then sign in — or set settings.agentPath to that "
+            "binary. Agent Cowork does not install the CLI. The Cursor app’s bundled "
+            "agent-cli is not enough."
         ),
     }
 
@@ -211,11 +280,15 @@ def auth_status(config: dict[str, Any] | None = None) -> dict[str, Any]:
         return {
             "ok": False,
             "authenticated": False,
+            "cliAvailable": False,
             "provider": "cursor",
             "command": ["agent", "status"],
             "message": (
-                "cursor-agent/agent not on PATH. Install the Cursor CLI first, "
-                "or set settings.agentPath."
+                "cursor-agent/agent not on PATH. Install the Cursor agent CLI "
+                "yourself (`curl https://cursor.com/install -fsS | bash`), put "
+                "`agent` / `cursor-agent` on PATH, then run `agent login` or set "
+                "CURSOR_API_KEY — or set settings.agentPath. Agent Cowork does not "
+                "install the CLI."
             ),
             "stdout": "",
             "stderr": "",
@@ -247,6 +320,7 @@ def auth_status(config: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "ok": True,
         "authenticated": authenticated,
+        "cliAvailable": True,
         "provider": "cursor",
         "command": cmd,
         "message": message[:800],
@@ -272,13 +346,16 @@ def run_login(
         return {
             "ok": False,
             "authenticated": False,
+            "cliAvailable": False,
             "provider": "cursor",
             "command": ["agent", "login"],
             "error": (
-                "cursor-agent/agent not on PATH. Install the Cursor CLI first, "
-                "or set settings.agentPath."
+                "cursor-agent/agent not on PATH. Install the Cursor agent CLI "
+                "yourself first (`curl https://cursor.com/install -fsS | bash`), "
+                "ensure it is on PATH, then retry login — or set settings.agentPath. "
+                "Agent Cowork does not install the CLI."
             ),
-            "message": "Cursor CLI not found.",
+            "message": "Cursor agent CLI not found (user install required).",
             "stdout": "",
             "stderr": "",
         }
@@ -309,6 +386,7 @@ def run_login(
     return {
         "ok": ok,
         "authenticated": authenticated,
+        "cliAvailable": True,
         "provider": "cursor",
         "command": cmd,
         "message": str(message)[:800],

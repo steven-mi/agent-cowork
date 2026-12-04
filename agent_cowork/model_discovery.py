@@ -349,11 +349,20 @@ def _parse_cursor_models(text: str) -> list[dict[str, str]]:
 
 
 def discover_cursor(config: dict[str, Any] | None = None) -> dict[str, Any]:
-    # Prefer cursor-agent: bare `agent` collides with unrelated tools.
-    binary = _resolve_binary(config, "cursor-agent", "agent")
+    # Prefer user-installed cursor-agent; never the Cursor app-bundled agent-cli.
+    from .adapters import cursor as cursor_adapter
+
+    binary = cursor_adapter.resolve_binary_for(config)
     query = "cursor-agent models"
     if not binary:
-        return _fallback("cursor", query=query, error="cursor-agent/agent not on PATH")
+        return _fallback(
+            "cursor",
+            query=query,
+            error=(
+                "cursor-agent/agent not on PATH (install the standalone Cursor "
+                "agent CLI; app-bundled agent-cli is ignored)"
+            ),
+        )
 
     name = Path(binary).name
     attempts = (
