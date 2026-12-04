@@ -94,32 +94,73 @@ export interface HarnessModelOption {
   label: string;
 }
 
-/** Curated defaults shown in the composer when live vendor lists are unavailable. */
+export interface HarnessModelDiscovery {
+  provider: ProviderKind;
+  options: HarnessModelOption[];
+  cli: { flag: string; wired: boolean };
+  selected?: string | null;
+  source?: string;
+  query?: string;
+  live?: boolean;
+  error?: string | null;
+}
+
+/**
+ * Offline fallback catalogs. The UI prefers `/api/harness-models/{provider}`
+ * (live CLI/API discovery) and only uses these when the request fails.
+ */
 export const HARNESS_MODELS: Record<ProviderKind, HarnessModelOption[]> = {
   "claude-code": [
     { id: "default", label: "Default" },
-    { id: "sonnet", label: "Sonnet" },
-    { id: "opus", label: "Opus" },
-    { id: "haiku", label: "Haiku" },
+    { id: "best", label: "Best (alias)" },
+    { id: "fable", label: "Fable (alias)" },
+    { id: "sonnet", label: "Sonnet (alias)" },
+    { id: "opus", label: "Opus (alias)" },
+    { id: "haiku", label: "Haiku (alias)" },
+    { id: "claude-fable-5-2", label: "Fable 5.2" },
+    { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+    { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+    { id: "claude-opus-5-5", label: "Opus 5.5" },
+    { id: "claude-opus-4-8", label: "Opus 4.8" },
+    { id: "claude-sonnet-4-6", label: "Sonnet 4.6" },
+    { id: "claude-haiku-4-5-20251001", label: "Haiku 4.5" },
+    { id: "claude-sonnet-4-5-20250929", label: "Sonnet 4.5" },
   ],
   codex: [
     { id: "default", label: "Default" },
     { id: "gpt-5.4", label: "GPT-5.4" },
     { id: "gpt-5.3-codex", label: "GPT-5.3 Codex" },
+    { id: "gpt-5.2-codex", label: "GPT-5.2 Codex" },
+    { id: "gpt-5.1-codex", label: "GPT-5.1 Codex" },
+    { id: "gpt-5-codex", label: "GPT-5 Codex" },
+    { id: "gpt-5", label: "GPT-5" },
     { id: "o3", label: "o3" },
+    { id: "o4-mini", label: "o4-mini" },
   ],
   cursor: [
     { id: "default", label: "Default" },
+    { id: "auto", label: "Auto" },
+    { id: "composer-2", label: "Composer 2" },
+    { id: "composer-2-fast", label: "Composer 2 Fast" },
+    { id: "composer-1", label: "Composer 1" },
     { id: "gpt-5", label: "GPT-5" },
+    { id: "gpt-5.3-codex", label: "GPT-5.3 Codex" },
     { id: "claude-4-sonnet", label: "Claude 4 Sonnet" },
-    { id: "composer-1", label: "Composer" },
   ],
   antigravity: [
     { id: "default", label: "Default" },
-    { id: "gemini-4-hydrogen-medium", label: "Hydrogen Medium" },
-    { id: "gemini-4-hydrogen-high", label: "Hydrogen High" },
-    { id: "gemini-4-neon-medium", label: "Neon Medium" },
-    { id: "gemini-4-carbon-medium", label: "Carbon Medium" },
+    { id: "gemini-4-neon-xhigh", label: "Gemini 4 Neon (XHigh)" },
+    { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+    { id: "gemini-4-neon-medium", label: "Gemini 4 Neon (Medium)" },
+    { id: "gemini-4-carbon-high", label: "Gemini 4 Carbon (High)" },
+    { id: "gemini-4-carbon-medium", label: "Gemini 4 Carbon (Medium)" },
+    { id: "gemini-4-hydrogen-xhigh", label: "Gemini 4 Hydrogen (XHigh)" },
+    { id: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen (High)" },
+    { id: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen (Medium)" },
+    { id: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" },
+    { id: "gemini-pro-orchestrator", label: "Orchestrator (Carbon)" },
+    { id: "gemini-3.8-flash-high", label: "Gemini 3.8 Flash (High)" },
+    { id: "gemini-3.1-pro-high", label: "Gemini 3.1 Pro (High)" },
   ],
 };
 

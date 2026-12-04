@@ -12,6 +12,7 @@ import {
   PROVIDER_CAPABILITIES,
   PROVIDER_LABELS,
   normalizeHarnessModelId,
+  type HarnessModelOption,
 } from "../../../shared/types";
 
 interface Props {
@@ -29,6 +30,9 @@ export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
   const [hasAdmin, setHasAdmin] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [modelOptions, setModelOptions] = useState<HarnessModelOption[]>(
+    HARNESS_MODELS[config.provider] ?? HARNESS_MODELS["claude-code"],
+  );
 
   useEffect(() => {
     setDraft(config);
@@ -38,6 +42,26 @@ export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
     void api.hasSecret(config.id, "apiKey").then(setHasApi);
     void api.hasSecret(config.id, "adminKey").then(setHasAdmin);
   }, [config]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fallback =
+      HARNESS_MODELS[draft.provider] ?? HARNESS_MODELS["claude-code"];
+    setModelOptions(fallback);
+    void api
+      .harnessModels(draft.provider)
+      .then((result) => {
+        if (!cancelled && result.options?.length) {
+          setModelOptions(result.options);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setModelOptions(fallback);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [draft.provider]);
 
   function setSetting(key: string, value: string) {
     setDraft((d) => ({
@@ -137,16 +161,14 @@ export function ConfigEditor({ config, onSaved, onDeleted, onClose }: Props) {
               });
             }}
           >
-            {(HARNESS_MODELS[draft.provider] ?? []).map((opt) => (
+            {modelOptions.map((opt) => (
               <option key={opt.id} value={opt.id}>
                 {opt.label}
               </option>
             ))}
             {draft.model &&
             normalizeHarnessModelId(draft.model) !== "default" &&
-            !(HARNESS_MODELS[draft.provider] ?? []).some(
-              (o) => o.id === draft.model,
-            ) ? (
+            !modelOptions.some((o) => o.id === draft.model) ? (
               <option value={draft.model}>{draft.model}</option>
             ) : null}
           </select>

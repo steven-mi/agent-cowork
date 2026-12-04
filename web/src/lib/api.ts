@@ -9,6 +9,7 @@ import type {
   ChatSessionSummary,
   CliStatus,
   HarnessBudgetSummary,
+  HarnessModelDiscovery,
   HostIdentity,
   ProviderKind,
   UsageSnapshot,
@@ -193,4 +194,8 @@ export const api = {
         configurationId: configurationId ?? null,
       }),
     }),
+  harnessModels: (provider: ProviderKind) =>
+    request<HarnessModelDiscovery>(
+      `/api/harness-models/${encodeURIComponent(provider)}`,
+    ),
 };
