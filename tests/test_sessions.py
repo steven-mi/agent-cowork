@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from unified_agent_desktop import sessions, store
+from agent_cowork import sessions, store
 
 
 @pytest.fixture()

@@ -124,7 +124,7 @@ export interface HarnessModelDiscovery {
  * Offline fallback catalogs. The UI prefers `/api/harness-models/{provider}`
  * (live CLI/API discovery) and only uses these when the request fails.
  */
-/** Keep in sync with ``unified_agent_desktop.models.HARNESS_MODELS``. */
+/** Keep in sync with ``agent_cowork.models.HARNESS_MODELS``. */
 export const HARNESS_MODELS: Record<ProviderKind, HarnessModelOption[]> = {
   "claude-code": [
     { id: "default", label: "Default" },
