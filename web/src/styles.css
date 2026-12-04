@@ -1228,6 +1228,120 @@ code {
   margin-right: 2px;
 }
 
+.composer-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 2px 0 6px;
+}
+
+.composer-workspace-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.composer-workspace-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  text-align: left;
+  transition: background var(--ease);
+}
+
+.composer-workspace-main:hover:not(:disabled) {
+  background: var(--fill);
+}
+
+.composer-workspace-main:disabled {
+  opacity: 0.55;
+}
+
+.composer-workspace-icon {
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+  flex-shrink: 0;
+}
+
+.composer-workspace-copy {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.composer-workspace-name {
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: -0.016em;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-workspace-path {
+  font-size: 11px;
+  color: var(--muted);
+  font-family: var(--mono);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-workspace-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 2px 0;
+}
+
+.composer-workspace-input {
+  width: 100%;
+  border: 0.5px solid var(--hairline-strong);
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-size: 12px;
+  font-family: var(--mono);
+  letter-spacing: -0.02em;
+}
+
+.composer-workspace-input:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--hairline));
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.composer-workspace-edit-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.composer-workspace-action {
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+.composer-workspace-error {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--danger);
+}
+
 /* ——— Config editor ——— */
 
 .editor-sheet {
