@@ -4,7 +4,7 @@ interface Props {
   title?: string;
 }
 
-/** AC stroke monogram — cool slate A + accent C. */
+/** Paired bars — cool-blue Apple-minimal (concept A). */
 export function LogoMark({ size = 18, className, title = "Agent Cowork" }: Props) {
   return (
     <svg
@@ -18,23 +18,18 @@ export function LogoMark({ size = 18, className, title = "Agent Cowork" }: Props
       aria-label={title}
     >
       <path
-        d="M7.5 24.25 L13.75 7.75 L20 24.25"
-        stroke="#64748b"
-        strokeWidth="2.6"
+        d="M16.30 6.08L9.37 16.12L13.27 23.89"
+        stroke="#7aa8e8"
+        strokeWidth="5.89"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M10.15 18.35 H17.35"
-        stroke="#64748b"
-        strokeWidth="2.6"
+        d="M22.63 6.08L16.11 16.04L22.57 25.92"
+        stroke="#3b82f6"
+        strokeWidth="5.89"
         strokeLinecap="round"
-      />
-      <path
-        d="M24.6 9.55 C20.15 7.55 15.15 9.45 15.15 16 C15.15 22.55 20.15 24.45 24.6 22.45"
-        stroke="#2563eb"
-        strokeWidth="2.6"
-        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
