@@ -76,6 +76,22 @@ def test_overview_marks_detected_and_reused(data_dir: Path, monkeypatch: pytest.
     assert "Imported" in cursor["detail"]
 
 
+def test_settings_setup_create_stays_deactivated(data_dir: Path) -> None:
+    """Settings click creates a profile without flipping it Active."""
+    created = store.get_or_create_configuration("cursor", enabled=False)
+    assert created["enabled"] is False
+    overview = store.harness_overview()
+    cursor = next(row for row in overview["rows"] if row["provider"] == "cursor")
+    assert cursor["status"] == "deactivated"
+    assert cursor["enabled"] is False
+    assert cursor["configId"] == created["id"]
+
+    # Re-open must not activate.
+    again = store.get_or_create_configuration("cursor", enabled=False)
+    assert again["id"] == created["id"]
+    assert again["enabled"] is False
+
+
 def test_budget_summary_only_active_harnesses(data_dir: Path) -> None:
     empty = store.harness_budget_summary()
     assert empty["rows"] == []

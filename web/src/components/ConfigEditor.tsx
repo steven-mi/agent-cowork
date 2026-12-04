@@ -106,6 +106,7 @@ export function ConfigEditor({
       setDraft(next);
       setMessage("Saved.");
       onSaved();
+      onClose();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
     } finally {

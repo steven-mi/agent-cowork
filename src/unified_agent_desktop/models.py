@@ -89,11 +89,11 @@ HARNESS_MODELS: dict[str, list[dict[str, str]]] = {
     "pi": [
         {"id": "default", "label": "Default"},
         {"id": "auto", "label": "Auto"},
-        {"id": "claude-opus-5-5", "label": "Claude Opus 5.5"},
-        {"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5"},
-        {"id": "gpt-5.4", "label": "GPT-5.4"},
-        {"id": "gpt-5.3-codex", "label": "GPT-5.3 Codex"},
-        {"id": "gemini-3.1-pro", "label": "Gemini 3.1 Pro"},
+        {"id": "anthropic/claude-opus-5-5", "label": "anthropic · claude-opus-5-5"},
+        {"id": "anthropic/claude-sonnet-5-5", "label": "anthropic · claude-sonnet-5-5"},
+        {"id": "openai/gpt-5.4", "label": "openai · gpt-5.4"},
+        {"id": "openai/gpt-5.3-codex", "label": "openai · gpt-5.3-codex"},
+        {"id": "google/gemini-3.1-pro", "label": "google · gemini-3.1-pro"},
     ],
 }
 

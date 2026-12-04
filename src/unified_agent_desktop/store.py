@@ -172,13 +172,16 @@ def create_blank_configuration(
     provider: str,
     name: str | None = None,
     workspace_path: str | None = None,
+    *,
+    enabled: bool = True,
 ) -> dict[str, Any]:
     t = _now()
     config: dict[str, Any] = {
         "id": str(uuid.uuid4()),
         "name": name or default_configuration_name(provider),
         "provider": provider,
-        "enabled": True,
+        # Settings setup creates deactivated profiles; Active needs explicit Enable.
+        "enabled": bool(enabled),
         "authMode": "subscription_login",
         "executionBackend": "local_cli",
         "settings": default_settings(provider),
@@ -256,11 +259,18 @@ def get_or_create_configuration(
     provider: str,
     name: str | None = None,
     workspace_path: str | None = None,
+    *,
+    enabled: bool | None = None,
 ) -> dict[str, Any]:
     """Return the one profile for this harness, creating it if missing.
 
     Agent Cowork keeps a single configuration per provider — New chat and
     Settings setup both reuse that profile instead of stacking rows.
+
+    When creating a new profile, ``enabled`` defaults to True (chat/New).
+    Settings setup passes ``enabled=False`` so click-to-edit does not
+    auto-activate; Active requires an explicit Enable in the editor.
+    Existing profiles keep their current enabled state (never flipped here).
     """
     if provider not in SUPPORTED_PROVIDERS:
         raise ValueError(f"unsupported provider: {provider}")
@@ -287,7 +297,13 @@ def get_or_create_configuration(
             return upsert_configuration(next_cfg)
         return next_cfg
 
-    config = create_blank_configuration(provider, name, workspace_path=workspace_path)
+    create_enabled = True if enabled is None else bool(enabled)
+    config = create_blank_configuration(
+        provider,
+        name,
+        workspace_path=workspace_path,
+        enabled=create_enabled,
+    )
     return upsert_configuration(config)
 
 

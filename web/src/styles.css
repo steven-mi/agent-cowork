@@ -324,15 +324,22 @@ code {
 
 .sidebar-actions {
   display: flex;
-  padding: 6px 14px 8px;
+  /* Match Search horizontal inset; small gap under the logo. */
+  padding: 10px 14px 8px;
 }
 
 .sidebar-actions .new-chat-btn {
   width: 100%;
-  padding: 5px 10px;
-  font-size: 12px;
+  /* Match .sidebar-search-trigger height / padding. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  font-size: 12.5px;
   font-weight: 550;
-  border-radius: var(--radius-pill);
+  letter-spacing: -0.012em;
+  border-radius: 980px;
+  min-height: 36px;
 }
 
 .session-section-label {
@@ -789,8 +796,7 @@ code {
 
 .hb-logo {
   flex-shrink: 0;
-  color: var(--ink-soft);
-  opacity: 0.85;
+  display: block;
 }
 
 .hb-track {
@@ -1016,6 +1022,32 @@ code {
   line-height: 1.35;
 }
 
+.chat-empty-harness {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 14px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 48px 36px;
+}
+
+.chat-empty-harness h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.chat-empty-harness .support {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
 .chat-transcript {
   flex: 1;
   overflow: auto;
@@ -1204,7 +1236,7 @@ code {
 
 .harness-chip-logo {
   flex-shrink: 0;
-  opacity: 0.88;
+  display: block;
 }
 
 .harness-chip:hover {

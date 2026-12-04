@@ -54,6 +54,8 @@ class FirstRunBody(BaseModel):
 class NewConfigBody(BaseModel):
     provider: str
     name: str | None = None
+    # When False, create a Deactivated profile (Settings setup). Omit / True for chat.
+    enabled: bool | None = None
 
 
 class WorkspaceBody(BaseModel):
@@ -160,7 +162,10 @@ def create_app() -> FastAPI:
         active = get_active_workspace(load_state())
         try:
             return get_or_create_configuration(
-                body.provider, body.name, workspace_path=active
+                body.provider,
+                body.name,
+                workspace_path=active,
+                enabled=body.enabled,
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc

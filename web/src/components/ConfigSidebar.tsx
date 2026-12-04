@@ -25,14 +25,16 @@ interface Props {
   configs: AgentConfiguration[];
   selectedId: string | null;
   dataDir?: string;
-  /** Default harness used when clicking New (from composer selector). */
-  defaultProvider: ProviderKind;
+  /** Active harness used when clicking New; null when none are Active. */
+  defaultProvider: ProviderKind | null;
   settingsOpen: boolean;
   onSelect: (id: string) => void;
   onCreated: (config: AgentConfiguration) => void;
   onDeleted: (id: string) => void;
   onEdit: (id: string) => void;
   onOpenSettings: () => void;
+  /** Clear selection and show the no-harness empty state (New with none Active). */
+  onNeedHarness?: () => void;
   onJumpToMessage?: (configurationId: string, messageId: string) => void;
 }
 
@@ -153,6 +155,7 @@ export function ConfigSidebar({
   onDeleted,
   onEdit,
   onOpenSettings,
+  onNeedHarness,
   onJumpToMessage,
 }: Props) {
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
@@ -189,7 +192,11 @@ export function ConfigSidebar({
   }, []);
 
   async function createNew() {
-    // Backend reuses an empty draft for this harness when one exists.
+    if (!defaultProvider) {
+      onNeedHarness?.();
+      return;
+    }
+    // Backend reuses the single profile for this Active harness.
     const config = await api.createConfiguration(defaultProvider);
     onCreated(config);
     selectChat(config.id);
