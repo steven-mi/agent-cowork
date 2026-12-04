@@ -84,6 +84,8 @@ interface Props {
   onWorkspaceChange?: () => void;
   /** Notify parent when this chat starts/stops a streaming turn (sidebar indicator). */
   onWorkingChange?: (configurationId: string, working: boolean) => void;
+  /** Called after create-on-send opens a new chat so the parent can select it. */
+  onChatCreated?: (config: AgentConfiguration) => void;
   focusMessageId?: string | null;
 }
 
@@ -101,6 +103,7 @@ export function ChatShell({
   onSessionUpdated,
   onWorkspaceChange,
   onWorkingChange,
+  onChatCreated,
   focusMessageId,
 }: Props) {
   const [session, setSession] = useState<ChatSession | null>(null);
@@ -111,6 +114,7 @@ export function ChatShell({
   const [switching, setSwitching] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
   const [modeSaving, setModeSaving] = useState(false);
+  const [creatingChat, setCreatingChat] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [streamStatus, setStreamStatus] = useState<string | null>(null);
   const [streamDraft, setStreamDraft] = useState("");
@@ -127,22 +131,52 @@ export function ChatShell({
   const pendingHarnessRef = useRef<ProviderKind | null>(null);
   const sendQueueRef = useRef<{ id: string; content: string }[]>([]);
   const drainingRef = useRef(false);
+  const creatingChatRef = useRef(false);
+  /** Active chat for turns — may be set before parent selects create-on-send. */
+  const configRef = useRef<AgentConfiguration | null>(config);
+  const prevConfigIdRef = useRef<string | null>(config?.id ?? null);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const noActiveHarness = enabledProviders.length === 0;
 
   useEffect(() => {
-    pendingHarnessRef.current = null;
-    setPendingHarness(null);
-    sendQueueRef.current = [];
-    setPendingOutgoing([]);
-    drainingRef.current = false;
+    configRef.current = config;
+  }, [config]);
+
+  useEffect(() => {
+    const prevId = prevConfigIdRef.current;
+    const nextId = config?.id ?? null;
+    prevConfigIdRef.current = nextId;
+
+    // Keep outbound queue when create-on-send selects the chat we just opened.
+    const preserveQueue =
+      !prevId &&
+      Boolean(nextId) &&
+      (sendQueueRef.current.length > 0 || drainingRef.current);
+
+    if (!preserveQueue) {
+      pendingHarnessRef.current = null;
+      setPendingHarness(null);
+      sendQueueRef.current = [];
+      setPendingOutgoing([]);
+      drainingRef.current = false;
+    }
+
     if (!config || noActiveHarness) {
       setSession(null);
       setError(null);
       return;
     }
+
+    // Create-on-send already owns the turn — don't clobber with an empty fetch.
+    if (
+      preserveQueue &&
+      (drainingRef.current || sendQueueRef.current.length > 0)
+    ) {
+      return;
+    }
+
     let cancelled = false;
     void api
       .getSession(config.id)
@@ -313,12 +347,13 @@ export function ChatShell({
   async function runTurn(item: { id: string; content: string }) {
     // Always send on the committed harness — ignore a queued mid-stream preview.
     const turnProvider = committedProvider;
-    if (!config || !turnProvider) return;
-    const chatId = config.id;
+    const activeConfig = configRef.current;
+    if (!activeConfig || !turnProvider) return;
+    const chatId = activeConfig.id;
     const content = item.content;
     const notifyLabel =
       session?.title?.trim() ||
-      config.name?.trim() ||
+      activeConfig.name?.trim() ||
       (activeProvider ? PROVIDER_LABELS[activeProvider] : null) ||
       null;
     setSendingId(chatId);
@@ -467,16 +502,43 @@ export function ChatShell({
     }
   }
 
-  function send() {
-    if (!config || !committedProvider) return;
+  async function ensureChat(): Promise<AgentConfiguration | null> {
+    const existing = configRef.current;
+    if (existing) return existing;
+    if (!committedProvider || creatingChatRef.current) return null;
+    creatingChatRef.current = true;
+    setCreatingChat(true);
+    setError(null);
+    try {
+      const created = await api.createConfiguration(committedProvider);
+      configRef.current = created;
+      onChatCreated?.(created);
+      return created;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return null;
+    } finally {
+      creatingChatRef.current = false;
+      setCreatingChat(false);
+    }
+  }
+
+  async function send() {
+    if (!committedProvider || creatingChatRef.current) return;
     const content = draft.trim();
     if (!content) return;
+    setDraft("");
+    const chat = await ensureChat();
+    if (!chat) {
+      // Restore draft if chat creation failed or is already in flight.
+      setDraft((prev) => prev || content);
+      return;
+    }
     sendQueueRef.current.push({
       id: crypto.randomUUID(),
       content,
     });
     syncPendingOutgoing();
-    setDraft("");
     void drainSendQueue();
   }
 
@@ -701,7 +763,7 @@ export function ChatShell({
                 keeps this thread.
               </>
             ) : (
-              <>Start a chat with New, then write below.</>
+              <>Write below to start a new chat.</>
             )}
           </div>
         ) : (
@@ -737,7 +799,7 @@ export function ChatShell({
             <MarkdownMessage content={item.content} />
           </div>
         ))}
-        {sendingId && config?.id === sendingId ? (
+        {sendingId && (!config || config.id === sendingId) ? (
           <div className="bubble assistant working" aria-live="polite">
             {streamThinking ? (
               <ThinkingBlock
@@ -815,20 +877,20 @@ export function ChatShell({
           <div className="chat-composer">
             <textarea
               placeholder={
-                config
-                  ? sending
+                creatingChat
+                  ? "Opening chat…"
+                  : sending
                     ? "Send another message — it will queue…"
                     : "Message your agent… (local CLI; streams while working)"
-                  : "Select or create a chat first"
               }
               value={draft}
-              disabled={!config}
+              disabled={creatingChat}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={onComposerKeyDown}
             />
             <button
               className="btn primary"
-              disabled={!config || !draft.trim()}
+              disabled={creatingChat || !draft.trim() || !committedProvider}
               onClick={() => void send()}
             >
               Send
