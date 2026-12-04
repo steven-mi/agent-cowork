@@ -26,7 +26,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: path.resolve(repoRoot, "src/unified_agent_desktop/static"),
+    outDir: path.resolve(repoRoot, "agent_cowork/static"),
     emptyOutDir: true,
   },
 });

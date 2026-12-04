@@ -228,7 +228,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="uad",
         description=(
-            "Unified Agent Desktop — local CLI that serves the browser UI "
+            "Agent Cowork — local CLI that serves the browser UI "
             "and bridges Claude Code, Codex, and Cursor on this machine."
         ),
     )
@@ -313,8 +313,8 @@ def _find_repo_root() -> Path | None:
     if env:
         candidates.append(Path(env).expanduser().resolve())
     candidates.append(Path.cwd().resolve())
-    # Editable install: .../src/unified_agent_desktop/cli.py → repo root
-    candidates.append(Path(__file__).resolve().parents[2])
+    # Editable install: .../agent_cowork/cli.py → repo root
+    candidates.append(Path(__file__).resolve().parents[1])
 
     seen: set[Path] = set()
     for start in candidates:
@@ -349,7 +349,7 @@ def _build_frontend(repo_root: Path) -> None:
 def _print_banner(*, mode: str, url: str, api_url: str | None = None) -> None:
     root = data_root()
     root.mkdir(parents=True, exist_ok=True)
-    print(f"Unified Agent Desktop CLI v{__version__} ({mode})")
+    print(f"Agent Cowork CLI v{__version__} ({mode})")
     print(f"UI:  {url}")
     if api_url:
         print(f"API: {api_url}")

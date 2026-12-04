@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from unified_agent_desktop import sessions, store
-from unified_agent_desktop.server import create_app
+from agent_cowork import sessions, store
+from agent_cowork.server import create_app
 
 
 @pytest.fixture()
@@ -67,7 +67,7 @@ def test_prepare_turn_does_not_retarget_home_profile(
     _enable("codex")
 
     monkeypatch.setattr(
-        "unified_agent_desktop.server.get_adapter_status",
+        "agent_cowork.server.get_adapter_status",
         lambda provider, config=None: {
             "provider": provider,
             "available": True,
@@ -76,7 +76,7 @@ def test_prepare_turn_does_not_retarget_home_profile(
         },
     )
     monkeypatch.setattr(
-        "unified_agent_desktop.server.run_adapter",
+        "agent_cowork.server.run_adapter",
         lambda provider, prompt, config=None, timeout=None: {
             "ok": True,
             "text": "reply",

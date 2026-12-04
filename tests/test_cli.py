@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from unified_agent_desktop import cli, runtime
+from agent_cowork import cli, runtime
 
 
 def test_port_type_accepts_valid() -> None:
@@ -140,9 +140,8 @@ def test_pid_file_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_cmdline_looks_like_uad() -> None:
     assert runtime.cmdline_looks_like_uad("uvx … uad serve --replace")
+    assert runtime.cmdline_looks_like_uad("python -m agent_cowork serve")
+    assert runtime.cmdline_looks_like_uad("python -m agent_cowork")
     assert runtime.cmdline_looks_like_uad("python -m unified_agent_desktop serve")
-    assert runtime.cmdline_looks_like_uad("python -m unified_agent_desktop")
     assert not runtime.cmdline_looks_like_uad("nginx: master process")
-    assert not runtime.cmdline_looks_like_uad(
-        "pytest src/unified_agent_desktop/test_cli.py"
-    )
+    assert not runtime.cmdline_looks_like_uad("pytest tests/test_cli.py")

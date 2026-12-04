@@ -20,7 +20,7 @@ web/dist/
 *.log
 npm-debug.log*
 
-# Built UI lives in src/unified_agent_desktop/static (run npm run build).
+# Built UI lives in agent_cowork/static (run npm run build).
 # Commit those assets when cutting a release so wheels include the UI.
 
 # Local app data / secrets (never commit)

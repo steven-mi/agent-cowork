@@ -88,7 +88,7 @@ uvx agent-cowork serve
 | | |
 | --- | --- |
 | **PyPI** | `agent-cowork` |
-| **Import** | `unified_agent_desktop` |
+| **Import** | `agent_cowork` |
 | **Console scripts** | `uad`, `agent-cowork` |
 
 ## Contributing

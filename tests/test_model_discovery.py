@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from unified_agent_desktop import model_discovery as md
-from unified_agent_desktop.models import HARNESS_MODELS
+from agent_cowork import model_discovery as md
+from agent_cowork.models import HARNESS_MODELS
 
 
 def test_parse_codex_models_orders_visible_first() -> None:

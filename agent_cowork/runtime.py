@@ -169,7 +169,7 @@ def _process_cmdline(pid: int) -> str:
     return (completed.stdout or "").strip()
 
 
-# Require a serve/dev entrypoint — bare "unified_agent_desktop" also matches pytest.
+# Require a serve/dev entrypoint — bare module names also match pytest.
 _UAD_CMDLINE_PATTERNS = (
     "uad serve",
     "uad prod",
@@ -177,6 +177,10 @@ _UAD_CMDLINE_PATTERNS = (
     "agent-cowork serve",
     "agent-cowork prod",
     "agent-cowork dev",
+    "agent_cowork.cli",
+    "agent_cowork.__main__",
+    "-m agent_cowork",
+    # Legacy import path (pre layout rename) so `uad stop` still finds old processes.
     "unified_agent_desktop.cli",
     "unified_agent_desktop.__main__",
     "-m unified_agent_desktop",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unified_agent_desktop.adapters.stream import (
+from agent_cowork.adapters.stream import (
     extract_final_text_from_stream,
     parse_stream_line,
 )
