@@ -831,13 +831,10 @@ code {
   font-weight: 550;
   font-size: 13.5px;
   letter-spacing: -0.02em;
-}
-
-.session-item .meta {
-  margin-top: 2px;
-  font-size: 11.5px;
-  color: var(--muted);
-  letter-spacing: -0.01em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .session-item-delete {

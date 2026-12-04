@@ -284,7 +284,14 @@ export function ConfigSidebar({
     onJumpToMessage?.(selection.configurationId, selection.messageId);
   }
 
-  const history = useMemo(() => recentFirst(configs), [configs]);
+  // Recent = chats without a project folder (Projects section owns the rest).
+  const history = useMemo(
+    () =>
+      recentFirst(
+        configs.filter((c) => !(c.workspacePath || "").trim()),
+      ),
+    [configs],
+  );
   const projectGroups = useMemo(() => groupByProject(configs), [configs]);
   // API already returns only configured/enabled harnesses.
   const visibleBudgets = budgets.filter((row) => row.present);
@@ -509,7 +516,11 @@ export function ConfigSidebar({
         >
           <h2 className="session-section-label">Recent</h2>
           {history.length === 0 ? (
-            <p className="empty">No chats yet. Press New to start.</p>
+            <p className="empty">
+              {configs.length === 0
+                ? "No chats yet. Press New to start."
+                : "No folder-free chats yet."}
+            </p>
           ) : (
             history.map((c) => (
               <SessionRow
@@ -626,8 +637,6 @@ function SessionRow({
 }) {
   const when = config.updatedAt || config.createdAt;
   const dateLabel = formatChatDate(when);
-  // Project groups already show the folder — don't repeat it on nested rows.
-  const path = nested ? "" : formatWorkspacePath(config.workspacePath);
   return (
     <div
       className={`session-item ${nested ? "nested" : ""} ${active ? "active" : ""} ${deleting ? "deleting" : ""}`}
@@ -636,6 +645,7 @@ function SessionRow({
         type="button"
         className="session-item-main"
         onClick={onSelect}
+        title={config.name}
       >
         <div className="session-item-row">
           <div className="name">{config.name}</div>
@@ -644,10 +654,6 @@ function SessionRow({
               {dateLabel}
             </time>
           ) : null}
-        </div>
-        <div className="meta">
-          {PROVIDER_LABELS[config.provider]}
-          {path ? ` · ${path}` : ""}
         </div>
       </button>
       <button
