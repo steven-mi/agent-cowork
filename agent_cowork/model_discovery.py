@@ -94,13 +94,17 @@ def _run_cli(
     env: dict[str, str] | None = None,
     timeout: float = _CLI_TIMEOUT,
 ) -> tuple[int, str, str]:
+    merged_env = os.environ.copy()
+    if env:
+        merged_env.update(env)
     try:
         completed = subprocess.run(
             cmd,
             capture_output=True,
             text=True,
             timeout=timeout,
-            env=env,
+            env=merged_env,
+            stdin=subprocess.DEVNULL,
             check=False,
         )
     except FileNotFoundError:
@@ -326,19 +330,41 @@ def discover_codex(config: dict[str, Any] | None = None) -> dict[str, Any]:
     return _fallback("codex", query=query, error=last_err)
 
 
+_CURSOR_DASH_RE = re.compile(r"\s+[–—-]\s+")  # hyphen / en-dash / em-dash
+
+
 def _parse_cursor_models(text: str) -> list[dict[str, str]]:
+    """Parse ``agent models`` / ``--list-models`` text catalogs.
+
+    Cursor chalk-colors the id and wraps ``- label`` in dim sequences. Callers
+    must ANSI-strip first (``_run_cli`` does). Rows look like::
+
+        auto - Auto (default)
+        composer-2 - Composer 2
+    """
     rows: list[dict[str, str]] = []
-    for raw in text.splitlines():
+    for raw in _strip_ansi(text).splitlines():
         line = raw.strip()
         if not line or line.lower() in {"available models", "available models:"}:
             continue
         if line.lower().startswith("tip:"):
             continue
-        if " - " not in line:
+        # Tolerate bullet prefixes some wrappers add.
+        if line.startswith(("- ", "* ")):
+            line = line[2:].strip()
+        # Legacy one-liner: "Available models: a, b, c"
+        if line.lower().startswith("available models:"):
+            payload = line.split(":", 1)[1]
+            for token in payload.split(","):
+                mid = token.strip()
+                if mid and " " not in mid:
+                    rows.append({"id": mid, "label": mid})
             continue
-        mid, label = line.split(" - ", 1)
-        mid = mid.strip()
-        label = label.strip()
+        match = _CURSOR_DASH_RE.search(line)
+        if not match:
+            continue
+        mid = line[: match.start()].strip()
+        label = line[match.end() :].strip()
         if not mid or " " in mid:
             continue
         # Drop "(current, default)" style annotations from the display label.
@@ -348,12 +374,28 @@ def _parse_cursor_models(text: str) -> list[dict[str, str]]:
     return _with_default(rows)
 
 
+def _cursor_discovery_env(config: dict[str, Any] | None) -> dict[str, str]:
+    """Env for ``agent models``: profile API key + plain (non-chalk) text."""
+    from .adapters import cursor as cursor_adapter
+
+    env: dict[str, str] = {
+        # Chalk otherwise wraps ``- label`` so the literal `` - `` separator
+        # disappears until ANSI is stripped; force plain text for reliability.
+        "NO_COLOR": "1",
+        "FORCE_COLOR": "0",
+    }
+    extra = cursor_adapter._cursor_env(config)  # noqa: SLF001 — shared adapter helper
+    if extra:
+        env.update(extra)
+    return env
+
+
 def discover_cursor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     # Prefer user-installed cursor-agent; never the Cursor app-bundled agent-cli.
     from .adapters import cursor as cursor_adapter
 
     binary = cursor_adapter.resolve_binary_for(config)
-    query = "cursor-agent models"
+    query = "cursor-agent --list-models"
     if not binary:
         return _fallback(
             "cursor",
@@ -365,18 +407,28 @@ def discover_cursor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         )
 
     name = Path(binary).name
+    # Prefer --list-models first: older builds may treat a bare ``models``
+    # token as a prompt and hang until timeout (OmniRoute / Cursor CLI notes).
     attempts = (
-        [binary, "models"],
         [binary, "--list-models"],
+        [binary, "models"],
     )
+    cli_env = _cursor_discovery_env(config)
     last_err = "no model rows"
     for args in attempts:
-        code, stdout, stderr = _run_cli(args)
+        code, stdout, stderr = _run_cli(args, env=cli_env)
         query = f"{name} {' '.join(args[1:])}"
-        if "authentication required" in (stderr + stdout).lower():
+        combined = f"{stdout}\n{stderr}"
+        lower = combined.lower()
+        if (
+            "authentication required" in lower
+            or "authentication failed" in lower
+            or ("agent login" in lower and "required" in lower)
+        ):
             last_err = "authentication required (run agent login)"
             continue
-        options = _parse_cursor_models(stdout)
+        # Prefer stdout; some builds leak the catalog onto stderr.
+        options = _parse_cursor_models(stdout) or _parse_cursor_models(combined)
         if options and len(options) > 1:
             return {
                 "provider": "cursor",

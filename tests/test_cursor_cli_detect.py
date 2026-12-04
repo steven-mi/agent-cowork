@@ -43,12 +43,14 @@ def test_which_user_cursor_cli_skips_bundled(monkeypatch: pytest.MonkeyPatch) ->
         "anysphere.cursor-agent-worker/agent-cli/.local/bin/cursor-agent"
     )
 
-    def fake_which(name: str) -> str | None:
+    def fake_which(name: str, path: str | None = None) -> str | None:
+        del path
         if name in ("cursor-agent", "agent"):
             return bundled
         return None
 
     monkeypatch.setattr(cursor.shutil, "which", fake_which)
+    monkeypatch.setenv("PATH", "/bundled/bin:/usr/bin")
     assert cursor.which_user_cursor_cli() is None
 
 
@@ -57,12 +59,40 @@ def test_which_user_cursor_cli_prefers_real_install(
 ) -> None:
     real = "/Users/steven/.local/bin/cursor-agent"
 
-    def fake_which(name: str) -> str | None:
+    def fake_which(name: str, path: str | None = None) -> str | None:
+        del path
         if name == "cursor-agent":
             return real
         return None
 
     monkeypatch.setattr(cursor.shutil, "which", fake_which)
+    monkeypatch.setenv("PATH", "/Users/steven/.local/bin")
+    assert cursor.which_user_cursor_cli() == real
+
+
+def test_which_user_cursor_cli_skips_bundled_then_finds_user_install(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Worker-prepended agent-cli must not hide ~/.local/bin (the refresh bug)."""
+    bundled = (
+        "/Users/steven/Library/Application Support/Cursor/User/globalStorage/"
+        "anysphere.cursor-agent-worker/agent-cli/.local/bin/cursor-agent"
+    )
+    real = "/Users/steven/.local/bin/cursor-agent"
+    bundled_dir = str(Path(bundled).parent)
+    real_dir = str(Path(real).parent)
+
+    def fake_which(name: str, path: str | None = None) -> str | None:
+        if name != "cursor-agent" or not path:
+            return None
+        if path == bundled_dir:
+            return bundled
+        if path == real_dir:
+            return real
+        return None
+
+    monkeypatch.setattr(cursor.shutil, "which", fake_which)
+    monkeypatch.setenv("PATH", f"{bundled_dir}:{real_dir}")
     assert cursor.which_user_cursor_cli() == real
 
 
@@ -75,7 +105,9 @@ def test_resolve_honors_explicit_bundled_path(
     binary = bundled_dir / "cursor-agent"
     binary.write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
     binary.chmod(0o755)
-    monkeypatch.setattr(cursor.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(
+        cursor.shutil, "which", lambda _name, path=None: None
+    )
     found = cursor.resolve_binary_for(
         {"settings": {"agentPath": str(binary)}}
     )
@@ -87,13 +119,45 @@ def test_resolve_skips_bundled_on_path(monkeypatch: pytest.MonkeyPatch) -> None:
         "/tmp/Application Support/Cursor/User/globalStorage/"
         "anysphere.cursor-agent-worker/agent-cli/.local/bin/cursor-agent"
     )
-    monkeypatch.setattr(
-        cursor.shutil,
-        "which",
-        lambda name: bundled if name in ("cursor-agent", "agent") else None,
-    )
+
+    def fake_which(name: str, path: str | None = None) -> str | None:
+        del path
+        if name in ("cursor-agent", "agent"):
+            return bundled
+        return None
+
+    monkeypatch.setattr(cursor.shutil, "which", fake_which)
+    monkeypatch.setenv("PATH", "/bundled/bin")
     assert cursor.resolve_binary_for({}) is None
     assert cursor.resolve_binary_for({"settings": {"agentPath": "cursor-agent"}}) is None
+
+
+def test_resolve_bare_agent_path_walks_past_bundled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bundled = (
+        "/Users/steven/Library/Application Support/Cursor/User/globalStorage/"
+        "anysphere.cursor-agent-worker/agent-cli/.local/bin/cursor-agent"
+    )
+    real = "/Users/steven/.local/bin/cursor-agent"
+    bundled_dir = str(Path(bundled).parent)
+    real_dir = str(Path(real).parent)
+
+    def fake_which(name: str, path: str | None = None) -> str | None:
+        if name != "cursor-agent" or not path:
+            return None
+        if path == bundled_dir:
+            return bundled
+        if path == real_dir:
+            return real
+        return None
+
+    monkeypatch.setattr(cursor.shutil, "which", fake_which)
+    monkeypatch.setenv("PATH", f"{bundled_dir}:{real_dir}")
+    assert (
+        cursor.resolve_binary_for({"settings": {"agentPath": "cursor-agent"}})
+        == real
+    )
 
 
 def test_vendor_detect_ignores_config_without_cli(

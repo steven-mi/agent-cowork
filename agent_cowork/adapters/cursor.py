@@ -53,16 +53,43 @@ def is_cursor_app_bundled_cli(path: str | Path) -> bool:
     return False
 
 
+def _which_all(name: str) -> list[str]:
+    """Return every PATH hit for ``name`` (in PATH order), not just the first.
+
+    ``shutil.which`` alone is not enough: when Agent Cowork is launched from a
+    Cursor worker, the app-bundled agent-cli is often prepended on PATH ahead of
+    a real ``~/.local/bin`` install. We must walk past skipped bundled hits.
+    """
+    results: list[str] = []
+    seen: set[str] = set()
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        if not directory:
+            continue
+        found = shutil.which(name, path=directory)
+        if not found:
+            continue
+        try:
+            key = str(Path(found).resolve())
+        except OSError:
+            key = found
+        if key in seen:
+            continue
+        seen.add(key)
+        results.append(found)
+    return results
+
+
 def which_user_cursor_cli() -> str | None:
     """Return a user-installed ``cursor-agent`` / ``agent`` on PATH, if any.
 
     Ignores Cursor app-bundled agent-cli trees. Prefer ``cursor-agent`` so a
-    generic ``agent`` binary from another tool is less likely to win.
+    generic ``agent`` binary from another tool is less likely to win. Walks
+    every PATH entry so a bundled hit does not hide a later user install.
     """
     for name in DEFAULT_BINARIES:
-        found = shutil.which(name)
-        if found and not is_cursor_app_bundled_cli(found):
-            return found
+        for found in _which_all(name):
+            if not is_cursor_app_bundled_cli(found):
+                return found
     return None
 
 
@@ -79,7 +106,8 @@ def resolve_binary_for(config: dict[str, Any] | None = None) -> str | None:
 
     Explicit ``settings.agentPath`` / ``cliPath`` values the user configured are
     honored even when they point at an unusual location. PATH discovery never
-    accepts the Cursor app-bundled agent-cli.
+    accepts the Cursor app-bundled agent-cli — and keeps searching PATH after
+    skipping a bundled hit so ``~/.local/bin`` installs still win.
     """
     settings = (config or {}).get("settings") or {}
     seen: set[str] = set()
@@ -92,11 +120,14 @@ def resolve_binary_for(config: dict[str, Any] | None = None) -> str | None:
         if path.is_file() and os.access(path, os.X_OK):
             # Explicit configured path — user chose it.
             return str(path)
+        # Bare name / relative token: walk PATH, skipping app-bundled hits.
+        if Path(custom).name == custom:
+            for found in _which_all(custom):
+                if not is_cursor_app_bundled_cli(found):
+                    return found
+            continue
         found = shutil.which(custom)
-        if found:
-            # Bare name in settings still goes through PATH — skip app-bundled.
-            if Path(custom).name == custom and is_cursor_app_bundled_cli(found):
-                continue
+        if found and not is_cursor_app_bundled_cli(found):
             return found
     return which_user_cursor_cli()
 

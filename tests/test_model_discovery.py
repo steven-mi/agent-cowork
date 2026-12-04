@@ -44,6 +44,27 @@ Tip: use --model <id> to select a model
     assert options[0]["id"] == "default"
 
 
+def test_parse_cursor_models_chalk_colored() -> None:
+    """FORCE_COLOR wraps ``- label`` in CSI so literal `` - `` is absent until strip."""
+    text = (
+        "\x1b[2mAvailable models\x1b[22m\n\n"
+        "\x1b[38;2;0;255;255mauto\x1b[39m \x1b[2m- Auto\x1b[22m\x1b[2m (default)\x1b[22m\n"
+        "\x1b[38;2;0;255;255mcomposer-2\x1b[39m \x1b[2m- Composer 2\x1b[22m\n"
+    )
+    options = md._parse_cursor_models(text)
+    by_id = {o["id"]: o["label"] for o in options}
+    assert by_id["auto"] == "Auto"
+    assert by_id["composer-2"] == "Composer 2"
+
+
+def test_parse_cursor_models_en_dash_and_legacy() -> None:
+    en = "Available models\n\nauto – Auto (default)\ncomposer-2 – Composer 2\n"
+    by_id = {o["id"]: o["label"] for o in md._parse_cursor_models(en)}
+    assert by_id["auto"] == "Auto"
+    legacy = md._parse_cursor_models("Available models: auto, composer-2, gpt-5\n")
+    assert {o["id"] for o in legacy} >= {"default", "auto", "composer-2", "gpt-5"}
+
+
 def test_parse_agy_models() -> None:
     text = """
 gemini-4-neon-xhigh           Gemini 4 Neon (XHigh)
@@ -98,6 +119,68 @@ def test_discover_cursor_falls_back_when_missing(
     assert "standalone" in (result.get("error") or "").lower() or "PATH" in (
         result.get("error") or ""
     )
+
+
+def test_discover_cursor_uses_list_models(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    binary = tmp_path / "cursor-agent"
+    binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    binary.chmod(0o755)
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):  # type: ignore[no-untyped-def]
+        calls.append(list(cmd))
+        env = kwargs.get("env") or {}
+        assert env.get("NO_COLOR") == "1"
+        if cmd[1:] == ["--list-models"]:
+            return (
+                0,
+                "Available models\n\n"
+                "auto - Auto (default)\n"
+                "composer-2 - Composer 2\n",
+                "",
+            )
+        return 1, "", "should not reach models subcommand"
+
+    monkeypatch.setattr(
+        "agent_cowork.adapters.cursor.resolve_binary_for",
+        lambda config=None: str(binary),
+    )
+    monkeypatch.setattr(md, "_run_cli", fake_run)
+    result = md.discover_cursor({"id": "cfg-cursor"})
+    assert result["live"] is True
+    assert result["query"] == "cursor-agent --list-models"
+    assert any(o["id"] == "composer-2" for o in result["options"])
+    assert calls[0][1:] == ["--list-models"]
+
+
+def test_discover_cursor_passes_api_key_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    binary = tmp_path / "cursor-agent"
+    binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    binary.chmod(0o755)
+    seen_env: dict[str, str] = {}
+
+    def fake_run(cmd, **kwargs):  # type: ignore[no-untyped-def]
+        nonlocal seen_env
+        seen_env = dict(kwargs.get("env") or {})
+        return 0, "Available models\n\nauto - Auto\ncomposer-2 - Composer 2\n", ""
+
+    monkeypatch.setattr(
+        "agent_cowork.adapters.cursor.resolve_binary_for",
+        lambda config=None: str(binary),
+    )
+    monkeypatch.setattr(
+        "agent_cowork.adapters.cursor._cursor_env",
+        lambda config=None: {"CURSOR_API_KEY": "test-key"},
+    )
+    monkeypatch.setattr(md, "_run_cli", fake_run)
+    result = md.discover_cursor({"id": "cfg-cursor"})
+    assert result["live"] is True
+    assert seen_env.get("CURSOR_API_KEY") == "test-key"
+    assert seen_env.get("NO_COLOR") == "1"
 
 
 def test_discover_claude_falls_back_without_creds(
