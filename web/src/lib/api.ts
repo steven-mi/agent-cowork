@@ -63,6 +63,11 @@ export const api = {
     request<{ ok: boolean }>(`/api/configurations/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+  dedupeConfigurations: () =>
+    request<{ ok: boolean; removedIds: string[]; state: AppState }>(
+      "/api/configurations/dedupe",
+      { method: "POST" },
+    ),
   setSecret: (
     configurationId: string,
     kind: "apiKey" | "adminKey",

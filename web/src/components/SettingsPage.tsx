@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { api } from "../lib/api";
 import { PROVIDER_LABELS, type AgentConfiguration, type HostIdentity } from "../../../shared/types";
 
 interface Props {
@@ -5,6 +7,8 @@ interface Props {
   dataDir: string;
   identity: HostIdentity | null;
   onEditConfig: (id: string) => void;
+  onDeleted: (id: string) => void;
+  onStateRefresh: () => void;
   onClose: () => void;
 }
 
@@ -13,8 +17,45 @@ export function SettingsPage({
   dataDir,
   identity,
   onEditConfig,
+  onDeleted,
+  onStateRefresh,
   onClose,
 }: Props) {
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deduping, setDeduping] = useState(false);
+  const [dedupeNote, setDedupeNote] = useState<string | null>(null);
+
+  async function deleteConfig(id: string, name: string) {
+    if (!confirm(`Delete “${name}”?`)) return;
+    setDeletingId(id);
+    setDedupeNote(null);
+    try {
+      await api.deleteConfiguration(id);
+      onDeleted(id);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function dedupe() {
+    setDeduping(true);
+    setDedupeNote(null);
+    try {
+      const result = await api.dedupeConfigurations();
+      const n = result.removedIds.length;
+      setDedupeNote(
+        n === 0
+          ? "No empty duplicates to remove."
+          : `Removed ${n} empty duplicate${n === 1 ? "" : "s"}.`,
+      );
+      onStateRefresh();
+    } catch (err) {
+      setDedupeNote(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDeduping(false);
+    }
+  }
+
   return (
     <main className="settings-page">
       <header className="settings-top">
@@ -70,7 +111,7 @@ export function SettingsPage({
           <h3>Configurations</h3>
           <p className="settings-lede">
             Open a harness profile to edit auth, binary path, workspace, and usage
-            preferences.
+            preferences. New chat reuses one empty draft per harness.
           </p>
           <div className="settings-group">
             {configs.length === 0 ? (
@@ -80,7 +121,10 @@ export function SettingsPage({
             ) : (
               <ul className="settings-config-list">
                 {configs.map((c) => (
-                  <li key={c.id}>
+                  <li
+                    key={c.id}
+                    className={`settings-config-item ${deletingId === c.id ? "deleting" : ""}`}
+                  >
                     <button
                       type="button"
                       className="settings-config-row"
@@ -89,11 +133,53 @@ export function SettingsPage({
                       <span className="name">{c.name}</span>
                       <span className="meta">{PROVIDER_LABELS[c.provider]}</span>
                     </button>
+                    <button
+                      type="button"
+                      className="settings-config-delete"
+                      aria-label={`Delete ${c.name}`}
+                      title="Delete"
+                      disabled={deletingId === c.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void deleteConfig(c.id, c.name);
+                      }}
+                    >
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden
+                      >
+                        <path d="M3 6h18" />
+                        <path d="M8 6V4h8v2" />
+                        <path d="M19 6l-1 14H6L5 6" />
+                        <path d="M10 11v6" />
+                        <path d="M14 11v6" />
+                      </svg>
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
           </div>
+          {configs.length > 1 ? (
+            <div className="settings-config-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={deduping}
+                onClick={() => void dedupe()}
+              >
+                {deduping ? "Cleaning…" : "Remove empty duplicates"}
+              </button>
+              {dedupeNote ? <p className="muted settings-dedupe-note">{dedupeNote}</p> : null}
+            </div>
+          ) : null}
         </section>
 
         <section className="settings-section">

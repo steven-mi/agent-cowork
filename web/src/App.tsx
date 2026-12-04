@@ -162,6 +162,12 @@ export default function App() {
               setEditingId(id);
               setSelectedId(id);
             }}
+            onDeleted={(id) => {
+              setEditingId((prev) => (prev === id ? null : prev));
+              setSelectedId((prev) => (prev === id ? null : prev));
+              void refresh();
+            }}
+            onStateRefresh={() => void refresh()}
             onClose={() => setView("chat")}
           />
         ) : (
