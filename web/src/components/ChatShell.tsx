@@ -408,7 +408,29 @@ export function ChatShell({
             ) : null}
           </div>
         ) : null}
-        {error ? <div className="bubble system">{error}</div> : null}
+        {error ? (
+          <div
+            className={`bubble system error${
+              /authentication required|agent login|CURSOR_API_KEY/i.test(error)
+                ? " auth"
+                : ""
+            }`}
+            role="alert"
+          >
+            <div className="chat-error-text">{error}</div>
+            {/authentication required|agent login|CURSOR_API_KEY|Settings → Cursor/i.test(
+              error,
+            ) && onOpenSettings ? (
+              <button
+                type="button"
+                className="btn ghost chat-error-action"
+                onClick={onOpenSettings}
+              >
+                Open Settings
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <div className="composer-dock">

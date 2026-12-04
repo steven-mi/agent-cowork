@@ -41,8 +41,9 @@ HARNESS_SETUP_INSTRUCTIONS: dict[str, list[str]] = {
     ],
     "cursor": [
         "Install the Cursor agent CLI (`agent` or `cursor-agent`).",
-        "Ensure you can run it from a terminal in your project folder.",
-        "Return here to finish the Agent Cowork profile.",
+        "Authenticate: run `agent login` (or `cursor-agent login`) in a terminal.",
+        "Or set the `CURSOR_API_KEY` environment variable before starting Agent Cowork.",
+        "Return here to finish the Agent Cowork profile (binary path, workspace).",
     ],
     "antigravity": [
         "Install the Google Antigravity CLI (`agy`).",

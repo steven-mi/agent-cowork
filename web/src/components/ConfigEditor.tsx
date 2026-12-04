@@ -165,6 +165,19 @@ export function ConfigEditor({
         {caps.configReadWrite ? <span>Saved on disk</span> : null}
       </div>
 
+      {draft.provider === "cursor" ? (
+        <div className="settings-banner warn" style={{ marginBottom: 12 }}>
+          <strong>Cursor authentication</strong>
+          <span>
+            Detection only finds the CLI. Before chat works, run{" "}
+            <code>agent login</code> (or <code>cursor-agent login</code>) in a
+            terminal, or export <code>CURSOR_API_KEY</code> in the environment
+            that starts Agent Cowork. Optional API key below is stored for this
+            profile; CLI login is the usual path.
+          </span>
+        </div>
+      ) : null}
+
       <div className="form-grid">
         <div>
           <label>Name</label>
