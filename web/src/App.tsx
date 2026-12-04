@@ -143,10 +143,14 @@ export default function App() {
     [state, selectedId],
   );
 
+  // Sidebar hides empty drafts (includeEmpty: false) so Recent stays tidy —
+  // but the active new chat must still appear under Recent / Projects.
   const listedConfigs = useMemo(
     () =>
-      (state?.configurations ?? []).filter((c) => listedIds.has(c.id)),
-    [state, listedIds],
+      (state?.configurations ?? []).filter(
+        (c) => listedIds.has(c.id) || c.id === selectedId,
+      ),
+    [state, listedIds, selectedId],
   );
 
   const editing = useMemo(

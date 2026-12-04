@@ -360,16 +360,28 @@ def find_configuration_for_provider(
     return max(matches, key=rank)
 
 
+def _workspace_key(raw: Any) -> str | None:
+    """Normalize workspace path for equality (None / blank = No folder)."""
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    return text or None
+
+
 def find_empty_configuration(
     provider: str,
     *,
     workspace_path: str | None = None,
     state: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Newest empty (no messages) chat for ``provider``, if any."""
+    """Newest empty (no messages) chat for ``provider``.
+
+    Matches ``workspace_path`` exactly (``None`` / blank = No folder). New chat
+    must not reuse a project-folder draft when Active is No folder, or vice versa.
+    """
     from .sessions import session_message_count
 
-    _ = workspace_path
+    want = _workspace_key(workspace_path)
     root = state if state is not None else load_state()
     empties: list[dict[str, Any]] = []
     for config in root.get("configurations") or []:
@@ -378,6 +390,8 @@ def find_empty_configuration(
         if config.get("provider") != provider or not config.get("id"):
             continue
         if config.get("enabled") is False:
+            continue
+        if _workspace_key(config.get("workspacePath")) != want:
             continue
         if session_message_count(str(config["id"])) > 0:
             continue
@@ -444,36 +458,31 @@ def create_chat(
 ) -> dict[str, Any]:
     """Open a chat thread for ``provider``.
 
-    - If an empty draft already exists for this harness, reuse it (no stack).
-    - If existing chats already have messages, create a fresh draft.
+    - If an empty draft already exists for this harness + folder (or No folder),
+      reuse it (no stack).
+    - If existing chats already have messages (or only wrong-folder empties),
+      create a fresh draft for the requested folder mode.
     - Extra empty drafts are temporary and pruned (keep at most one).
+
+    ``workspace_path`` of ``None`` / blank means No folder (Recent), not
+    "leave the draft's folder alone".
     """
     if provider not in SUPPORTED_PROVIDERS:
         raise ValueError(f"unsupported provider: {provider}")
+    want = _workspace_key(workspace_path)
     prune_empty_chat_drafts(provider)
     state = load_state()
-    empty = find_empty_configuration(provider, state=state)
+    empty = find_empty_configuration(
+        provider, workspace_path=want, state=state
+    )
     if empty is not None:
-        next_cfg = deepcopy(empty)
-        dirty = False
-        if workspace_path is not None:
-            want = workspace_path.strip() or None
-            have = next_cfg.get("workspacePath") or None
-            if want != have:
-                if want:
-                    next_cfg["workspacePath"] = want
-                else:
-                    next_cfg.pop("workspacePath", None)
-                dirty = True
-        if dirty:
-            return upsert_configuration(next_cfg)
-        return next_cfg
+        return empty
 
     template = find_configuration_for_provider(provider, state=state)
     config = create_blank_configuration(
         provider,
         name or "New chat",
-        workspace_path=workspace_path,
+        workspace_path=want,
         enabled=True,
     )
     if template:
@@ -494,12 +503,13 @@ def prune_empty_chat_drafts(
     *,
     state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Keep at most one empty (no-message) draft per harness; drop the rest."""
+    """Keep at most one empty draft per harness + folder (No folder included)."""
     from .sessions import delete_session, session_message_count
 
     root = state if state is not None else load_state()
     configs: list[dict[str, Any]] = list(root.get("configurations") or [])
-    by_provider: dict[str, list[dict[str, Any]]] = {}
+    # Keyed by (provider, workspace_key) so Recent + each Project keep a draft.
+    by_bucket: dict[tuple[str, str | None], list[dict[str, Any]]] = {}
     for config in configs:
         if not isinstance(config, dict) or not config.get("id"):
             continue
@@ -510,11 +520,12 @@ def prune_empty_chat_drafts(
             continue
         if session_message_count(str(config["id"])) > 0:
             continue
-        by_provider.setdefault(prov, []).append(config)
+        bucket = (prov, _workspace_key(config.get("workspacePath")))
+        by_bucket.setdefault(bucket, []).append(config)
 
     removed_ids: list[str] = []
     keep_ids = {str(c.get("id")) for c in configs if c.get("id")}
-    for group in by_provider.values():
+    for group in by_bucket.values():
         ranked = sorted(
             group,
             key=lambda c: _parse_ts(c.get("updatedAt") or c.get("createdAt")),
