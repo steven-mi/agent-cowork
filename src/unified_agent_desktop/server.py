@@ -23,6 +23,7 @@ from .host_identity import host_identity
 from .paths import data_root
 from .sessions import (
     append_message,
+    build_turn_prompt,
     delete_session,
     ensure_session,
     list_sessions,
@@ -37,6 +38,7 @@ from .store import (
     apply_model_to_configuration,
     clear_secret,
     complete_first_run,
+    create_chat,
     dedupe_empty_configurations,
     delete_configuration,
     effective_adapter_config,
@@ -177,23 +179,33 @@ def create_app() -> FastAPI:
 
     @app.post("/api/configurations/new")
     def new_configuration(body: NewConfigBody) -> dict[str, Any]:
-        """Return the single profile for this harness (create if missing)."""
+        """Chat New → ``create_chat``; Settings setup → ``get_or_create``.
+
+        New reuses an empty draft for the harness, or opens a fresh thread when
+        the latest chat already has messages. Settings passes ``enabled=False``.
+        """
         if body.provider not in SUPPORTED_PROVIDERS:
             raise HTTPException(400, "unsupported provider")
         active = get_active_workspace(load_state())
         try:
-            return get_or_create_configuration(
+            if body.enabled is False:
+                return get_or_create_configuration(
+                    body.provider,
+                    body.name,
+                    workspace_path=active,
+                    enabled=False,
+                )
+            return create_chat(
                 body.provider,
                 body.name,
                 workspace_path=active,
-                enabled=body.enabled,
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 
     @app.post("/api/configurations/dedupe")
     def dedupe_configurations() -> dict[str, Any]:
-        """Keep exactly one configuration per harness."""
+        """Prune extra empty chat drafts (keep at most one empty per harness)."""
         result = dedupe_empty_configurations()
         return {
             "ok": True,
@@ -494,7 +506,8 @@ def create_app() -> FastAPI:
                 "error": status.get("message"),
             }
 
-        result = run_adapter(str(provider), content, config=adapter_config)
+        prompt = build_turn_prompt(configuration_id) or content
+        result = run_adapter(str(provider), prompt, config=adapter_config)
         reply = (result.get("text") or "").strip()
         if not reply:
             reply = (
@@ -556,9 +569,10 @@ def create_app() -> FastAPI:
                     "provider": provider,
                 }
             )
+            prompt = build_turn_prompt(configuration_id) or content
             final: dict[str, Any] | None = None
             for event in stream_adapter(
-                str(provider), content, config=adapter_config
+                str(provider), prompt, config=adapter_config
             ):
                 if event.get("type") == "done":
                     final = event

@@ -40,6 +40,25 @@ export default function App() {
   const [harness, setHarness] = useState<ProviderKind>("claude-code");
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
   const [focusMessageId, setFocusMessageId] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("uad.sidebarCollapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("uad.sidebarCollapsed", next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
 
   const view = route.name;
   const selectedId =
@@ -194,13 +213,17 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}
+    >
       <ConfigSidebar
         configs={listedConfigs}
         selectedId={selectedId}
         dataDir={dataDir}
         defaultProvider={defaultProvider}
         settingsOpen={view === "settings"}
+        collapsed={sidebarCollapsed}
+        onToggleCollapsed={toggleSidebarCollapsed}
         onSelect={(id) => {
           goChat(id);
         }}
