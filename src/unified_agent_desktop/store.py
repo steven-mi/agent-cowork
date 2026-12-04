@@ -31,6 +31,7 @@ def empty_state() -> dict[str, Any]:
         "meta": {
             "firstRunCompleted": False,
             "reusedProviders": [],
+            "activeWorkspacePath": None,
             "createdAt": t,
             "updatedAt": t,
         },
@@ -79,9 +80,13 @@ def _stable_stub_percent(seed: str, lo: int = 8, hi: int = 72) -> int:
     return lo + (total % (span + 1))
 
 
-def create_blank_configuration(provider: str, name: str | None = None) -> dict[str, Any]:
+def create_blank_configuration(
+    provider: str,
+    name: str | None = None,
+    workspace_path: str | None = None,
+) -> dict[str, Any]:
     t = _now()
-    return {
+    config: dict[str, Any] = {
         "id": str(uuid.uuid4()),
         "name": name or f"{PROVIDER_LABELS.get(provider, provider)} config",
         "provider": provider,
@@ -96,6 +101,19 @@ def create_blank_configuration(provider: str, name: str | None = None) -> dict[s
         "createdAt": t,
         "updatedAt": t,
     }
+    if workspace_path:
+        config["workspacePath"] = workspace_path
+    return config
+
+
+def update_active_workspace(raw: str | None) -> dict[str, Any]:
+    """Persist active workspace path (or clear). Returns updated state."""
+    from .workspace import set_active_workspace
+
+    state = load_state()
+    set_active_workspace(state, raw)
+    save_state(state)
+    return state
 
 
 def complete_first_run(reuse_provider_ids: list[str]) -> dict[str, Any]:

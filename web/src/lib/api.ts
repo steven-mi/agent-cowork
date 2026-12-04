@@ -1,4 +1,5 @@
 import type {
+  ActiveWorkspace,
   AdapterStatus,
   AgentConfiguration,
   AppState,
@@ -24,7 +25,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(text || `Request failed: ${res.status}`);
+    let message = text || `Request failed: ${res.status}`;
+    try {
+      const parsed = JSON.parse(text) as { detail?: unknown };
+      if (typeof parsed.detail === "string" && parsed.detail.trim()) {
+        message = parsed.detail;
+      }
+    } catch {
+      /* keep raw text */
+    }
+    throw new Error(message);
   }
   return (await res.json()) as T;
 }
@@ -76,6 +86,20 @@ export const api = {
     request<UsageSnapshot>(`/api/usage/${encodeURIComponent(configurationId)}`),
   usageSummary: () => request<HarnessBudgetSummary>("/api/usage/summary"),
   hostIdentity: () => request<HostIdentity>("/api/host-identity"),
+  getWorkspace: () => request<ActiveWorkspace>("/api/workspace"),
+  setWorkspace: (path: string | null) =>
+    request<ActiveWorkspace>("/api/workspace", {
+      method: "PUT",
+      body: JSON.stringify({ path }),
+    }),
+  browseWorkspace: (start?: string | null) =>
+    request<ActiveWorkspace & { cancelled?: boolean; available?: boolean }>(
+      "/api/workspace/browse",
+      {
+        method: "POST",
+        body: JSON.stringify({ start: start ?? null }),
+      },
+    ),
   adapterStatus: (provider: ProviderKind, configurationId?: string) => {
     const q = configurationId
       ? `?configurationId=${encodeURIComponent(configurationId)}`
