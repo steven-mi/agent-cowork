@@ -18,6 +18,7 @@ import {
   normalizeHarnessModeId,
   normalizeHarnessModelId,
 } from "../../../shared/types";
+import { unhideProjectIfNeeded } from "../lib/hiddenProjects";
 import { notifyChatComplete } from "../lib/notifications";
 import { formatWorkspacePath } from "../lib/workspace";
 import { HarnessLogo } from "./HarnessLogo";
@@ -461,6 +462,8 @@ export function ChatShell({
       else delete next.workspacePath;
       await api.upsertConfiguration(next);
     }
+    // Selecting a folder again surfaces it in the sidebar Projects list.
+    if (path) unhideProjectIfNeeded(path);
     onWorkspaceChange?.();
     onSessionUpdated?.();
   }
