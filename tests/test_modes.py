@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_cowork.adapters import antigravity, claude_code, cursor
+from agent_cowork.adapters import antigravity, claude_code, codex, cursor
 from agent_cowork.modes import (
     HARNESS_MODE_CLI,
     HARNESS_MODES,
@@ -28,8 +28,18 @@ def test_mode_catalogs_match_wired_harnesses() -> None:
             assert meta.get("reason")
 
 
-def test_codex_has_no_mode_flag() -> None:
-    assert HARNESS_MODE_CLI["codex"]["wired"] is False
+def test_codex_autonomy_modes_are_wired() -> None:
+    assert HARNESS_MODE_CLI["codex"]["wired"] is True
+    assert HARNESS_MODE_CLI["codex"]["flag"] == "--sandbox/--ask-for-approval"
+    ids = [m["id"] for m in HARNESS_MODES["codex"]]
+    assert ids == [
+        "bounded-auto",
+        "no-approval",
+        "auto-review",
+        "bypass",
+    ]
+    assert normalize_mode_for_storage("codex", "bounded-auto") is None
+    assert normalize_mode_for_storage("codex", "auto-review") == "auto-review"
     assert normalize_mode_for_storage("codex", "plan") is None
 
 
@@ -178,3 +188,141 @@ def test_antigravity_omits_default_mode(tmp_path: Path) -> None:
         },
     )
     assert "--mode" not in cmd
+
+
+def test_codex_bounded_auto_flags(tmp_path: Path) -> None:
+    binary = tmp_path / "codex"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cmd = codex.build_command(
+        "hello",
+        config={
+            "provider": "codex",
+            "settings": {"cliPath": str(binary)},
+            "workspacePath": str(tmp_path),
+        },
+    )
+    assert cmd[:2] == [str(binary), "exec"]
+    assert cmd[2:6] == [
+        "--sandbox",
+        "workspace-write",
+        "--ask-for-approval",
+        "on-request",
+    ]
+    assert "--approve-for-me" not in cmd
+    assert "--yolo" not in cmd
+
+
+def test_codex_no_approval_flags(tmp_path: Path) -> None:
+    binary = tmp_path / "codex"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cmd = codex.build_command(
+        "hello",
+        config={
+            "provider": "codex",
+            "mode": "no-approval",
+            "settings": {"cliPath": str(binary)},
+            "workspacePath": str(tmp_path),
+        },
+    )
+    assert cmd[2:6] == [
+        "--sandbox",
+        "workspace-write",
+        "--ask-for-approval",
+        "never",
+    ]
+
+
+def test_codex_auto_review_uses_approve_for_me(tmp_path: Path) -> None:
+    binary = tmp_path / "codex"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cmd = codex.build_command(
+        "hello",
+        config={
+            "provider": "codex",
+            "mode": "auto-review",
+            "settings": {"cliPath": str(binary)},
+            "workspacePath": str(tmp_path),
+        },
+    )
+    assert "--approve-for-me" in cmd
+    # Conflicts with --sandbox / --yolo per Codex CLI.
+    assert "--sandbox" not in cmd
+    assert "--yolo" not in cmd
+    assert "--ask-for-approval" not in cmd
+
+
+def test_codex_bypass_uses_yolo(tmp_path: Path) -> None:
+    binary = tmp_path / "codex"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cmd = codex.build_command(
+        "hello",
+        config={
+            "provider": "codex",
+            "mode": "bypass",
+            "settings": {"cliPath": str(binary)},
+            "workspacePath": str(tmp_path),
+        },
+    )
+    assert "--yolo" in cmd
+    assert "--sandbox" not in cmd
+    assert "--approve-for-me" not in cmd
+
+
+def test_codex_nofolder_never_bypasses(tmp_path: Path) -> None:
+    binary = tmp_path / "codex"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    for mode in ("bypass", "auto-review", "no-approval", "bounded-auto"):
+        cmd = codex.build_command(
+            "hello",
+            config={
+                "provider": "codex",
+                "mode": mode,
+                "settings": {"cliPath": str(binary)},
+            },
+        )
+        assert "--sandbox" in cmd
+        assert "read-only" in cmd
+        assert "--yolo" not in cmd
+        assert "--approve-for-me" not in cmd
+        approval = cmd[cmd.index("--ask-for-approval") + 1]
+        if mode == "no-approval":
+            assert approval == "never"
+        else:
+            assert approval == "on-request"
+
+
+def test_codex_sync_mode_settings() -> None:
+    synced = sync_mode_settings(
+        {
+            "provider": "codex",
+            "mode": "auto-review",
+            "settings": {"cliPath": "codex", "sandbox": "read-only"},
+        }
+    )
+    assert synced.get("mode") == "auto-review"
+    assert synced["settings"].get("mode") == "auto-review"
+    assert synced["settings"].get("sandbox") == "workspace-write"
+
+
+def test_codex_autonomy_flags_precede_resume(tmp_path: Path) -> None:
+    binary = tmp_path / "codex"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    cmd = codex.build_command(
+        "again",
+        config={
+            "provider": "codex",
+            "mode": "auto-review",
+            "conversationId": "thread-9",
+            "settings": {"cliPath": str(binary)},
+            "workspacePath": str(tmp_path),
+        },
+        json_stream=True,
+    )
+    assert cmd.index("--approve-for-me") < cmd.index("resume")
+    assert cmd[cmd.index("resume") + 1] == "thread-9"

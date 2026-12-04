@@ -100,13 +100,18 @@ def test_codex_command_uses_exec(tmp_path: Path) -> None:
     cmd = codex.build_command(
         "hello",
         config={
+            "provider": "codex",
             "settings": {"cliPath": str(binary), "sandbox": "workspace-write"},
             "workspacePath": str(tmp_path),
         },
     )
     assert cmd[:2] == [str(binary), "exec"]
-    assert "--sandbox" in cmd
-    assert "workspace-write" in cmd
+    assert cmd[2:6] == [
+        "--sandbox",
+        "workspace-write",
+        "--ask-for-approval",
+        "on-request",
+    ]
     assert "--skip-git-repo-check" in cmd
     assert cmd[-1] == "hello"
 
@@ -117,10 +122,15 @@ def test_codex_nofolder_forces_readonly(tmp_path: Path) -> None:
     binary.chmod(0o755)
     cmd = codex.build_command(
         "hello",
-        config={"settings": {"cliPath": str(binary), "sandbox": "workspace-write"}},
+        config={
+            "provider": "codex",
+            "settings": {"cliPath": str(binary), "sandbox": "workspace-write"},
+        },
     )
     assert "read-only" in cmd
     assert "workspace-write" not in cmd
+    assert "--ask-for-approval" in cmd
+    assert "--yolo" not in cmd
 
 
 def test_codex_json_stream_flag(tmp_path: Path) -> None:
