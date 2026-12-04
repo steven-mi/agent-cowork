@@ -124,6 +124,29 @@ export const api = {
       `/api/adapters/${encodeURIComponent(provider)}${q}`,
     );
   },
+  cursorAuthStatus: (configurationId?: string) => {
+    const q = configurationId
+      ? `?configurationId=${encodeURIComponent(configurationId)}`
+      : "";
+    return request<{
+      ok: boolean;
+      authenticated: boolean;
+      message: string;
+      command?: string[];
+      error?: string | null;
+    }>(`/api/adapters/cursor/auth${q}`);
+  },
+  cursorLogin: (configurationId?: string) =>
+    request<{
+      ok: boolean;
+      authenticated: boolean;
+      message: string;
+      error?: string | null;
+      command?: string[];
+    }>("/api/adapters/cursor/login", {
+      method: "POST",
+      body: JSON.stringify({ configurationId: configurationId ?? null }),
+    }),
   antigravityDryRun: (prompt: string, configurationId?: string) =>
     request<{
       ok: boolean;

@@ -18,6 +18,7 @@ import {
 } from "../../../shared/types";
 import { formatWorkspacePath } from "../lib/workspace";
 import { HarnessLogo } from "./HarnessLogo";
+import { MarkdownMessage } from "./MarkdownMessage";
 import { ModelPicker } from "./ModelPicker";
 import { WorkspaceFolderPicker } from "./WorkspaceFolderPicker";
 
@@ -62,6 +63,9 @@ export function ChatShell({
   const [error, setError] = useState<string | null>(null);
   const [streamStatus, setStreamStatus] = useState<string | null>(null);
   const [streamDraft, setStreamDraft] = useState("");
+  const [streamThinking, setStreamThinking] = useState("");
+  const [thinkingOpen, setThinkingOpen] = useState(true);
+  const [cursorLoginBusy, setCursorLoginBusy] = useState(false);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
@@ -111,7 +115,14 @@ export function ChatShell({
     const root = transcriptRef.current;
     if (!root || focusMessageId) return;
     root.scrollTop = root.scrollHeight;
-  }, [session?.messages.length, focusMessageId, streamDraft, streamStatus, sending]);
+  }, [
+    session?.messages.length,
+    focusMessageId,
+    streamDraft,
+    streamThinking,
+    streamStatus,
+    sending,
+  ]);
 
   // Chips: Active harnesses only — never invent Claude when none are Active.
   const harnesses: ProviderKind[] = [...enabledProviders];
@@ -179,6 +190,8 @@ export function ChatShell({
     setError(null);
     setStreamStatus("Starting…");
     setStreamDraft("");
+    setStreamThinking("");
+    setThinkingOpen(true);
     setDraft("");
     try {
       const finalEvent = await api.sendTurnStream(
@@ -197,6 +210,15 @@ export function ChatShell({
             else if (phase === "thinking") setStreamStatus("Thinking…");
             else if (phase === "tool") setStreamStatus("Using tools…");
             else setStreamStatus("Working…");
+            return;
+          }
+          if (type === "thinking") {
+            const text = String(event.text || "");
+            if (!text) return;
+            setStreamStatus("Thinking…");
+            setStreamThinking((prev) =>
+              event.replace ? text : `${prev}${text}`,
+            );
             return;
           }
           if (type === "delta") {
@@ -243,6 +265,29 @@ export function ChatShell({
       setSending(false);
       setStreamStatus(null);
       setStreamDraft("");
+      setStreamThinking("");
+    }
+  }
+
+  async function runCursorLogin() {
+    if (!config || cursorLoginBusy) return;
+    setCursorLoginBusy(true);
+    setError(null);
+    try {
+      const result = await api.cursorLogin(config.id);
+      if (result.authenticated) {
+        setError(null);
+      } else {
+        setError(
+          result.message ||
+            result.error ||
+            "Login did not finish. Complete the browser flow, then retry.",
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCursorLoginBusy(false);
     }
   }
 
@@ -381,6 +426,8 @@ export function ChatShell({
             >
               {m.kind === "harness_switch" ? (
                 <span className="switch-note">{m.content}</span>
+              ) : m.role === "assistant" || m.role === "user" ? (
+                <MarkdownMessage content={m.content} />
               ) : (
                 m.content
               )}
@@ -389,8 +436,20 @@ export function ChatShell({
         )}
         {sending ? (
           <div className="bubble assistant working" aria-live="polite">
+            {streamThinking ? (
+              <details
+                className="thinking-block"
+                open={thinkingOpen}
+                onToggle={(e) =>
+                  setThinkingOpen((e.target as HTMLDetailsElement).open)
+                }
+              >
+                <summary>Thinking</summary>
+                <pre className="thinking-body">{streamThinking}</pre>
+              </details>
+            ) : null}
             {streamDraft ? (
-              <div className="stream-draft">{streamDraft}</div>
+              <MarkdownMessage content={streamDraft} className="stream-draft" />
             ) : (
               <div className="working-row">
                 <span className="working-dots" aria-hidden>
@@ -420,14 +479,26 @@ export function ChatShell({
             <div className="chat-error-text">{error}</div>
             {/authentication required|agent login|CURSOR_API_KEY|Settings → Cursor/i.test(
               error,
-            ) && onOpenSettings ? (
-              <button
-                type="button"
-                className="btn ghost chat-error-action"
-                onClick={onOpenSettings}
-              >
-                Open Settings
-              </button>
+            ) ? (
+              <div className="chat-error-actions">
+                <button
+                  type="button"
+                  className="btn primary chat-error-action"
+                  disabled={cursorLoginBusy || !config}
+                  onClick={() => void runCursorLogin()}
+                >
+                  {cursorLoginBusy ? "Opening login…" : "Run agent login"}
+                </button>
+                {onOpenSettings ? (
+                  <button
+                    type="button"
+                    className="btn ghost chat-error-action"
+                    onClick={onOpenSettings}
+                  >
+                    Open Settings
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ) : null}

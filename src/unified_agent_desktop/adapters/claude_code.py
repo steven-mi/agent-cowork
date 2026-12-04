@@ -40,6 +40,8 @@ def build_command(
     # (folder and no-folder); otherwise the CLI exits with that requirement.
     if fmt in {"stream-json", "streaming-json"}:
         cmd.append("--verbose")
+        # Token-level text + thinking deltas for live chat rendering.
+        cmd.append("--include-partial-messages")
     cmd = append_model_flag(cmd, cfg)
 
     if is_conversation_only(cfg):

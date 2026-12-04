@@ -85,11 +85,13 @@ def test_claude_stream_json_requires_verbose(tmp_path: Path) -> None:
         assert "--output-format" in cmd
         assert cmd[cmd.index("--output-format") + 1] == "stream-json"
         assert "--verbose" in cmd
+        assert "--include-partial-messages" in cmd
     text_cmd = claude_code.build_command(
         "hello",
         config={"settings": {"cliPath": str(binary), "outputFormat": "text"}},
     )
     assert "--verbose" not in text_cmd
+    assert "--include-partial-messages" not in text_cmd
 
 
 def test_codex_command_uses_exec(tmp_path: Path) -> None:
