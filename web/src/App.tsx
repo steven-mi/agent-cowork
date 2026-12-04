@@ -14,6 +14,7 @@ import type {
   ProviderKind,
   UsageSnapshot,
 } from "../../shared/types";
+import { enabledProvidersFromConfigs } from "../../shared/types";
 
 export default function App() {
   const [state, setState] = useState<AppState | null>(null);
@@ -71,9 +72,26 @@ export default function App() {
     [state, editingId],
   );
 
+  const enabledProviders = useMemo(
+    () => enabledProvidersFromConfigs(state?.configurations ?? []),
+    [state],
+  );
+
+  const defaultProvider = useMemo<ProviderKind>(() => {
+    if (enabledProviders.includes(harness)) return harness;
+    return enabledProviders[0] ?? "claude-code";
+  }, [enabledProviders, harness]);
+
   useEffect(() => {
     if (selected) setHarness(selected.provider);
   }, [selected]);
+
+  useEffect(() => {
+    if (enabledProviders.length === 0) return;
+    if (!enabledProviders.includes(harness)) {
+      setHarness(enabledProviders[0]);
+    }
+  }, [enabledProviders, harness]);
 
   useEffect(() => {
     if (!focusMessageId) return;
@@ -121,7 +139,7 @@ export default function App() {
         configs={listedConfigs}
         selectedId={selectedId}
         dataDir={dataDir}
-        defaultProvider={harness === "antigravity" ? "claude-code" : harness}
+        defaultProvider={defaultProvider}
         settingsOpen={view === "settings"}
         onSelect={(id) => {
           setView("chat");
@@ -187,6 +205,7 @@ export default function App() {
               config={selected}
               usage={usage}
               harness={harness}
+              enabledProviders={enabledProviders}
               activeWorkspacePath={state.meta.activeWorkspacePath}
               harnessModels={state.meta.harnessModels}
               onHarnessChange={setHarness}

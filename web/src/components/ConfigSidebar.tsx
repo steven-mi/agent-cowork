@@ -238,9 +238,8 @@ export function ConfigSidebar({
 
   const history = useMemo(() => recentFirst(configs), [configs]);
   const projectGroups = useMemo(() => groupByProject(configs), [configs]);
-  const visibleBudgets = budgets.filter(
-    (row) => row.provider !== "antigravity" || row.present,
-  );
+  // API already returns only configured/enabled harnesses.
+  const visibleBudgets = budgets.filter((row) => row.present);
 
   return (
     <aside className="sidebar">

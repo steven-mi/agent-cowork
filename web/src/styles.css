@@ -1662,6 +1662,79 @@ code {
   border-bottom: none;
 }
 
+.settings-harness-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-harness-item {
+  border-bottom: 0.5px solid var(--hairline);
+}
+
+.settings-harness-list li:last-child {
+  border-bottom: none;
+}
+
+.settings-harness-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: left;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  padding: 14px 16px;
+}
+
+.settings-harness-row:hover:not(:disabled),
+.settings-harness-row:focus-visible {
+  background: var(--fill);
+}
+
+.settings-harness-row:disabled {
+  opacity: 0.65;
+}
+
+.settings-harness-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.settings-harness-copy .name {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.018em;
+  color: var(--ink);
+}
+
+.settings-harness-copy .detail {
+  font-size: 12.5px;
+  color: var(--muted);
+  letter-spacing: -0.01em;
+}
+
+.settings-harness-status {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.014em;
+}
+
+.settings-harness-status.on {
+  color: var(--ink-soft);
+}
+
+.settings-harness-status.off {
+  color: var(--muted);
+}
+
 @media (max-width: 900px) {
   .app-shell {
     grid-template-columns: 1fr;
