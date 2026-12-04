@@ -323,6 +323,9 @@ export default function App() {
           goChat(configurationId);
           setFocusMessageId(messageId);
         }}
+        onHome={() => {
+          goChat(null);
+        }}
       />
       <div className="main-column">
         {view === "usage" ? (

@@ -367,14 +367,32 @@ code {
 }
 
 .sidebar-brand {
+  margin: 0;
+  min-width: 0;
+}
+
+.sidebar-brand-btn {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.035em;
   line-height: 1.15;
-  margin: 0;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.sidebar-brand-btn:hover,
+.sidebar-brand-btn:focus-visible {
+  color: var(--ink);
+  outline: none;
 }
 
 .sidebar-brand-mark {
