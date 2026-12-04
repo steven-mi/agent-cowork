@@ -27,7 +27,7 @@ One command starts the FastAPI backend and the Vite UI (proxies `/api`):
 uv run uad dev                  # UI http://127.0.0.1:5173  ·  API :8787
 ```
 
-Useful flags: `--port`, `--ui-port`, `--no-open`.
+Useful flags: `--port`, `--ui-port`, `--no-open`. Ports must be in `1..65535`; if the API or UI port is already bound, the CLI exits before opening a browser (avoids a stale first-run tab from a prior instance).
 
 ### Production mode from a checkout
 
@@ -93,7 +93,7 @@ uv publish                                                   # PyPI (needs token
 - Else, when Node/npm are available → runs `npm install && npm run build`
 - Else → fails the wheel build with a clear error
 
-Commit `src/unified_agent_desktop/static/**` so `uvx --from git+…` customers never need npm.
+Commit `src/unified_agent_desktop/static/**` so `uvx --refresh --from git+…` customers never need npm.
 
 Do **not** commit `.pypirc` or tokens. Create an API token at  
 https://pypi.org/manage/account/token/ (or TestPyPI). Use username `__token__`.
@@ -144,11 +144,12 @@ Useful entry points:
 
 ## Testing
 
-Python session / search tests:
+Python session / search / CLI tests:
 
 ```bash
 uv sync
-uv run --with pytest pytest src/unified_agent_desktop/test_sessions.py
+uv run --with pytest pytest src/unified_agent_desktop/test_sessions.py \
+  src/unified_agent_desktop/test_cli.py
 ```
 
 Frontend typecheck:

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -16,6 +18,84 @@ import uvicorn
 from . import __version__
 from .paths import data_root
 from .server import create_app, static_dir
+
+
+def _port_type(value: str) -> int:
+    """argparse type: TCP port in 1..65535."""
+    try:
+        port = int(value, 10)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid port: {value!r}") from exc
+    if port < 1 or port > 65535:
+        raise argparse.ArgumentTypeError(
+            f"port must be between 1 and 65535 (got {port})"
+        )
+    return port
+
+
+def _is_addr_in_use(exc: BaseException) -> bool:
+    if isinstance(exc, OSError):
+        if exc.errno == errno.EADDRINUSE:
+            return True
+        wsa = getattr(errno, "WSAEADDRINUSE", None)
+        if wsa is not None and exc.errno == wsa:
+            return True
+    return "address already in use" in str(exc).lower()
+
+
+def _port_in_use_message(host: str, port: int, *, flag: str = "--port") -> str:
+    url = f"http://{host}:{port}"
+    alt = 8788 if port == 8787 else (port + 1 if port < 65535 else 8788)
+    return (
+        f"Port {port} is already in use on {host}.\n"
+        "\n"
+        "Another Agent Cowork / uad process (or something else) is still bound "
+        "there. The browser may show a stale first-run / loading screen from "
+        "that older instance.\n"
+        "\n"
+        "Stop the process using that port, or start on a free port:\n"
+        f"  uad serve {flag} {alt}\n"
+        f"Then open http://{host}:{alt}\n"
+        "\n"
+        f"(Attempted URL was {url}.)"
+    )
+
+
+def _ensure_listen_available(host: str, port: int, *, flag: str = "--port") -> None:
+    """Fail fast with a clear message if host:port cannot be bound.
+
+    Probe with a plain bind (no ``SO_REUSEADDR``) so macOS does not report a
+    busy listen address as free. Also treat an already-accepting TCP peer as
+    busy — that is the stale-browser / prior ``uad serve`` case.
+    """
+    if host.startswith("[") and host.endswith("]"):
+        host_bind = host[1:-1]
+        family = socket.AF_INET6
+    elif ":" in host and host.count(":") >= 2:
+        host_bind = host
+        family = socket.AF_INET6
+    else:
+        host_bind = host
+        family = socket.AF_INET
+
+    # Something already answering on this port (prior uad, etc.).
+    probe_host = "127.0.0.1" if host_bind in {"0.0.0.0", "::", ""} else host_bind
+    try:
+        with socket.create_connection((probe_host, port), timeout=0.35):
+            raise SystemExit(_port_in_use_message(host, port, flag=flag))
+    except OSError:
+        pass
+
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
+            sock.bind((host_bind, port))
+    except OSError as exc:
+        if _is_addr_in_use(exc):
+            raise SystemExit(_port_in_use_message(host, port, flag=flag)) from None
+        raise SystemExit(
+            f"Cannot bind {host}:{port} ({exc}). "
+            f"Try a different {flag} or host."
+        ) from None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -48,7 +128,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_server_flags(dev)
     dev.add_argument(
         "--ui-port",
-        type=int,
+        type=_port_type,
         default=5173,
         help="Vite dev server port (default: 5173)",
     )
@@ -57,7 +137,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _add_server_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8787)
+    parser.add_argument(
+        "--port",
+        type=_port_type,
+        default=8787,
+        help="API / prod UI listen port (default: 8787)",
+    )
     parser.add_argument(
         "--open",
         dest="open_browser",
@@ -155,13 +240,21 @@ def _run_serve(args: argparse.Namespace) -> int:
 
     host = args.host
     port = args.port
+    # Check before banner / browser open so a busy port does not leave the
+    # user on a stale first-run screen from a prior instance.
+    _ensure_listen_available(host, port, flag="--port")
     url = f"http://{host}:{port}"
     _print_banner(mode="prod", url=url)
 
     if args.open_browser:
         _open_browser(url)
 
-    uvicorn.run(create_app(), host=host, port=port, log_level="info")
+    try:
+        uvicorn.run(create_app(), host=host, port=port, log_level="info")
+    except OSError as exc:
+        if _is_addr_in_use(exc):
+            raise SystemExit(_port_in_use_message(host, port, flag="--port")) from None
+        raise
     return 0
 
 
@@ -180,10 +273,14 @@ def _run_dev(args: argparse.Namespace) -> int:
     api_url = f"http://{api_host}:{api_port}"
     ui_url = f"http://127.0.0.1:{ui_port}"
 
+    _ensure_listen_available(api_host, api_port, flag="--port")
+    _ensure_listen_available("127.0.0.1", ui_port, flag="--ui-port")
+
     _print_banner(mode="dev", url=ui_url, api_url=api_url)
     print("Vite proxies /api → API. Edit web/ for hot reload.")
 
     stop = threading.Event()
+    api_error: list[BaseException] = []
     server = uvicorn.Server(
         uvicorn.Config(
             create_app(),
@@ -196,6 +293,8 @@ def _run_dev(args: argparse.Namespace) -> int:
     def _serve_api() -> None:
         try:
             server.run()
+        except BaseException as exc:  # noqa: BLE001 — surface bind failures to main
+            api_error.append(exc)
         finally:
             stop.set()
 
@@ -204,9 +303,23 @@ def _run_dev(args: argparse.Namespace) -> int:
 
     # Wait briefly for the API to bind before starting Vite / opening the browser.
     for _ in range(50):
-        if stop.is_set():
+        if stop.is_set() or server.started:
             break
         time.sleep(0.05)
+
+    if api_error:
+        exc = api_error[0]
+        if _is_addr_in_use(exc):
+            raise SystemExit(
+                _port_in_use_message(api_host, api_port, flag="--port")
+            ) from None
+        raise SystemExit(f"API server failed to start: {exc}") from None
+    if stop.is_set() and not server.started:
+        raise SystemExit(
+            _port_in_use_message(api_host, api_port, flag="--port")
+            if not api_error
+            else f"API server failed to start on {api_host}:{api_port}."
+        )
 
     env = os.environ.copy()
     # Keep Vite on a fixed host/port so the proxy target stays predictable.

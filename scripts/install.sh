@@ -29,4 +29,5 @@ ensure_uv() {
 ensure_uv
 
 echo "Starting Agent Cowork (builds/embeds UI; no separate npm step)…"
-exec uvx --from "${REPO_GIT}" uad serve --host "${HOST}" --port "${PORT}" "$@"
+# --refresh: uvx caches git installs; without it you may keep an old checkout.
+exec uvx --refresh --from "${REPO_GIT}" uad serve --host "${HOST}" --port "${PORT}" "$@"
