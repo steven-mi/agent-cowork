@@ -1,0 +1,143 @@
+{
+  "order": ["claude-code", "codex", "cursor", "antigravity"],
+  "core": ["claude-code", "codex", "cursor"],
+  "harnesses": {
+    "claude-code": {
+      "label": "Claude Code",
+      "cliNames": ["claude"],
+      "supportsStreamJson": true,
+      "defaultSettings": {
+        "cliPath": "claude",
+        "allowedTools": ""
+      },
+      "capabilities": {
+        "interactiveChat": true,
+        "configReadWrite": true,
+        "usageReadOfficial": true,
+        "usageReadSession": true,
+        "launchExternal": true,
+        "requiresLocalCli": true
+      },
+      "setupInstructions": [
+        "Install the Claude Code CLI (`claude`) from Anthropic.",
+        "Run `claude` once in a terminal and complete login.",
+        "Return here to finish the Agent Cowork profile (binary path, workspace, auth)."
+      ],
+      "modelCli": { "flag": "--model", "wired": true },
+      "modeCli": {
+        "flag": "--permission-mode",
+        "wired": true,
+        "reason": null
+      },
+      "modes": [
+        { "id": "adapter", "label": "Adapter default" },
+        { "id": "default", "label": "Manual" },
+        { "id": "acceptEdits", "label": "Accept edits" },
+        { "id": "plan", "label": "Plan" },
+        { "id": "auto", "label": "Auto" },
+        { "id": "dontAsk", "label": "Don't ask" },
+        { "id": "bypassPermissions", "label": "Bypass permissions" }
+      ]
+    },
+    "codex": {
+      "label": "OpenAI Codex",
+      "cliNames": ["codex"],
+      "supportsStreamJson": true,
+      "defaultSettings": {
+        "cliPath": "codex",
+        "sandbox": "workspace-write"
+      },
+      "capabilities": {
+        "interactiveChat": true,
+        "configReadWrite": true,
+        "usageReadOfficial": true,
+        "usageReadSession": true,
+        "launchExternal": true,
+        "requiresLocalCli": true
+      },
+      "setupInstructions": [
+        "Install the OpenAI Codex CLI (`codex`).",
+        "Authenticate with your OpenAI / ChatGPT account in the CLI.",
+        "Return here to finish the Agent Cowork profile."
+      ],
+      "modelCli": { "flag": "--model", "wired": true },
+      "modeCli": {
+        "flag": null,
+        "wired": false,
+        "reason": "Codex has no agent/plan mode flag for `codex exec`. Interactive `/plan` is TUI-only; headless runs use sandbox / approval flags instead."
+      },
+      "modes": []
+    },
+    "cursor": {
+      "label": "Cursor",
+      "cliNames": ["cursor-agent", "agent"],
+      "supportsStreamJson": true,
+      "defaultSettings": {
+        "agentPath": "cursor-agent",
+        "mode": "agent"
+      },
+      "capabilities": {
+        "interactiveChat": true,
+        "configReadWrite": true,
+        "usageReadOfficial": true,
+        "usageReadSession": true,
+        "launchExternal": true,
+        "requiresLocalCli": true
+      },
+      "setupInstructions": [
+        "Install the Cursor agent CLI yourself (Agent Cowork does not install it): `curl https://cursor.com/install -fsS | bash`.",
+        "Ensure `agent` or `cursor-agent` is on your PATH (often add `~/.local/bin`), then verify with `agent --version`.",
+        "The Cursor desktop app’s bundled agent-cli is not enough — a standalone user install is required.",
+        "Authenticate: run `agent login` (or `cursor-agent login`), or set `CURSOR_API_KEY` before starting Agent Cowork.",
+        "Return here once the CLI is on PATH (or set settings.agentPath to that binary) to finish the profile."
+      ],
+      "modelCli": { "flag": "--model", "wired": true },
+      "modeCli": {
+        "flag": "--mode",
+        "wired": true,
+        "reason": null
+      },
+      "modes": [
+        { "id": "agent", "label": "Agent" },
+        { "id": "plan", "label": "Plan" },
+        { "id": "ask", "label": "Ask" }
+      ]
+    },
+    "antigravity": {
+      "label": "Antigravity",
+      "cliNames": ["agy"],
+      "supportsStreamJson": true,
+      "defaultSettings": {
+        "cliPath": "agy",
+        "mode": "auto",
+        "outputFormat": "stream-json",
+        "sandbox": false
+      },
+      "capabilities": {
+        "interactiveChat": true,
+        "configReadWrite": true,
+        "usageReadOfficial": false,
+        "usageReadSession": true,
+        "launchExternal": true,
+        "requiresLocalCli": true
+      },
+      "setupInstructions": [
+        "Install the Google Antigravity CLI (`agy`).",
+        "Sign in via the CLI if prompted (see antigravity.google docs).",
+        "Return here to finish the Agent Cowork profile."
+      ],
+      "modelCli": { "flag": "--model", "wired": true },
+      "modeCli": {
+        "flag": "--mode",
+        "wired": true,
+        "reason": null
+      },
+      "modes": [
+        { "id": "default", "label": "Default" },
+        { "id": "accept-edits", "label": "Accept edits" },
+        { "id": "auto", "label": "Auto" },
+        { "id": "plan", "label": "Plan" }
+      ]
+    }
+  }
+}

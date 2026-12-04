@@ -6,20 +6,23 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from typing import Any
 
+from .adapters.registry import (
+    core_ids,
+    default_settings_for,
+    provider_cli_names,
+    provider_labels,
+    registered_ids,
+    setup_instructions,
+)
 from .paths import data_root, state_path
 from .secrets import delete_secret, has_secret, write_secret
 from .vendor_detect import detect_vendor_configs
 
-PROVIDER_LABELS = {
-    "claude-code": "Claude Code",
-    "codex": "OpenAI Codex",
-    "cursor": "Cursor",
-    "antigravity": "Antigravity",
-}
-
+# Populated from ``shared/harness-registry.json`` via the harness registry.
+PROVIDER_LABELS = provider_labels()
 SUPPORTED_PROVIDERS = set(PROVIDER_LABELS)
-CORE_PROVIDERS = ("claude-code", "codex", "cursor")
-ALL_PROVIDERS = (*CORE_PROVIDERS, "antigravity")
+CORE_PROVIDERS = core_ids()
+ALL_PROVIDERS = registered_ids()
 
 HARNESS_STATUS_LABELS = {
     "not_configured": "Not Configured",
@@ -27,30 +30,7 @@ HARNESS_STATUS_LABELS = {
     "active": "Active",
 }
 
-HARNESS_SETUP_INSTRUCTIONS: dict[str, list[str]] = {
-    "claude-code": [
-        "Install the Claude Code CLI (`claude`) from Anthropic.",
-        "Run `claude` once in a terminal and complete login.",
-        "Return here to finish the Agent Cowork profile (binary path, workspace, auth).",
-    ],
-    "codex": [
-        "Install the OpenAI Codex CLI (`codex`).",
-        "Authenticate with your OpenAI / ChatGPT account in the CLI.",
-        "Return here to finish the Agent Cowork profile.",
-    ],
-    "cursor": [
-        "Install the Cursor agent CLI yourself (Agent Cowork does not install it): `curl https://cursor.com/install -fsS | bash`.",
-        "Ensure `agent` or `cursor-agent` is on your PATH (often add `~/.local/bin`), then verify with `agent --version`.",
-        "The Cursor desktop app’s bundled agent-cli is not enough — a standalone user install is required.",
-        "Authenticate: run `agent login` (or `cursor-agent login`), or set `CURSOR_API_KEY` before starting Agent Cowork.",
-        "Return here once the CLI is on PATH (or set settings.agentPath to that binary) to finish the profile.",
-    ],
-    "antigravity": [
-        "Install the Google Antigravity CLI (`agy`).",
-        "Sign in via the CLI if prompted (see antigravity.google docs).",
-        "Return here to finish the Agent Cowork profile.",
-    ],
-}
+HARNESS_SETUP_INSTRUCTIONS: dict[str, list[str]] = setup_instructions()
 
 
 def _now() -> str:
@@ -120,27 +100,11 @@ def save_state(state: dict[str, Any]) -> None:
 
 
 # Expected CLI basenames per harness — stale cliPath from another provider is ignored.
-PROVIDER_CLI_NAMES: dict[str, tuple[str, ...]] = {
-    "claude-code": ("claude",),
-    "codex": ("codex",),
-    "cursor": ("cursor-agent", "agent"),
-    "antigravity": ("agy",),
-}
+PROVIDER_CLI_NAMES: dict[str, tuple[str, ...]] = provider_cli_names()
 
 
 def default_settings(provider: str) -> dict[str, Any]:
-    if provider == "claude-code":
-        return {"cliPath": "claude", "allowedTools": ""}
-    if provider == "codex":
-        return {"cliPath": "codex", "sandbox": "workspace-write"}
-    if provider == "antigravity":
-        return {
-            "cliPath": "agy",
-            "mode": "auto",
-            "outputFormat": "stream-json",
-            "sandbox": False,
-        }
-    return {"agentPath": "cursor-agent", "mode": "agent"}
+    return default_settings_for(provider)
 
 
 def _basename_hints(settings: dict[str, Any]) -> set[str]:

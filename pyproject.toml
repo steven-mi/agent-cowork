@@ -53,6 +53,10 @@ agent-cowork = "agent_cowork.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["agent_cowork"]
 
+# Ship the shared harness registry inside the wheel (uvx / PyPI installs).
+[tool.hatch.build.targets.wheel.force-include]
+"shared/harness-registry.json" = "agent_cowork/adapters/harness-registry.json"
+
 [tool.hatch.build.targets.sdist]
 include = [
   "agent_cowork",

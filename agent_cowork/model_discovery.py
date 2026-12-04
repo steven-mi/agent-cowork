@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from .models import HARNESS_MODELS, models_for_provider
+from .models import models_for_provider
 from .paths import home
 
 _ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -437,27 +437,21 @@ def discover_antigravity(config: dict[str, Any] | None = None) -> dict[str, Any]
     return _fallback("antigravity", query=query, error=err)
 
 
-_DISCOVERERS = {
-    "claude-code": discover_claude_code,
-    "codex": discover_codex,
-    "cursor": discover_cursor,
-    "antigravity": discover_antigravity,
-}
-
-
 def discover_models(
     provider: str,
     config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    handler = _DISCOVERERS.get(provider)
-    if handler is None:
+    from .adapters.registry import get_harness
+
+    harness = get_harness(provider)
+    if harness is None:
         return _fallback(
             provider,
             query="(unsupported)",
             error=f"unsupported provider: {provider}",
         )
     try:
-        return handler(config)
+        return harness.discover_models(config)
     except Exception as exc:  # noqa: BLE001 — never break the picker
         return _fallback(provider, query=provider, error=str(exc)[:300])
 
@@ -466,10 +460,12 @@ def discover_all_models(
     configs_by_provider: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Return live-or-fallback catalogs for every known harness."""
+    from .adapters.registry import registered_ids
+
     configs_by_provider = configs_by_provider or {}
     models: dict[str, list[dict[str, str]]] = {}
     meta: dict[str, dict[str, Any]] = {}
-    for provider in HARNESS_MODELS:
+    for provider in registered_ids():
         result = discover_models(provider, configs_by_provider.get(provider))
         models[provider] = list(result.get("options") or [])
         meta[provider] = {
