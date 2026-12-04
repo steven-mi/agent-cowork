@@ -22,6 +22,7 @@ import {
 import { unhideProjectIfNeeded } from "../lib/hiddenProjects";
 import { notifyChatComplete } from "../lib/notifications";
 import { HarnessLogo } from "./HarnessLogo";
+import { HarnessPicker } from "./HarnessPicker";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ModePicker } from "./ModePicker";
 import { ModelPicker } from "./ModelPicker";
@@ -66,7 +67,7 @@ interface Props {
   /** Active harness for new chats; null when none are Active. */
   harness: ProviderKind | null;
   onHarnessChange: (provider: ProviderKind) => void;
-  /** Active harnesses only — chips never list Deactivated / Not Configured. */
+  /** Active harnesses only — picker never lists Deactivated / Not Configured. */
   enabledProviders: ProviderKind[];
   /** Active project folder used for new sessions (fallback when chat has none). */
   activeWorkspacePath?: string | null;
@@ -149,7 +150,7 @@ export function ChatShell({
         if (!cancelled) {
           setSession(next);
           setError(null);
-          // Drive chips from the session's active harness (may differ from
+          // Drive picker from the session's active harness (may differ from
           // the chat's home profile after a switch).
           const sessionProvider = next.provider as ProviderKind | null | undefined;
           if (sessionProvider && enabledProviders.includes(sessionProvider)) {
@@ -189,7 +190,7 @@ export function ChatShell({
     sending,
   ]);
 
-  // Chips: Active harnesses only — never invent Claude when none are Active.
+  // Active harnesses only — never invent Claude when none are Active.
   const harnesses: ProviderKind[] = [...enabledProviders];
   /** Session/home harness that is actually committed (not a mid-stream queue). */
   const committedProvider: ProviderKind | null = (() => {
@@ -202,7 +203,7 @@ export function ChatShell({
     if (config && harnesses.includes(config.provider)) return config.provider;
     return harnesses[0] ?? null;
   })();
-  /** Chip highlight — may preview a queued mid-stream switch without claiming it. */
+  /** Selected harness — may preview a queued mid-stream switch without claiming it. */
   const activeProvider: ProviderKind | null =
     pendingHarness && harnesses.includes(pendingHarness)
       ? pendingHarness
@@ -777,31 +778,12 @@ export function ChatShell({
       <div className="composer-dock">
         <div className="composer-panel">
           <div className="composer-controls">
-            <div
-              className="harness-bar"
-              role="group"
-              aria-label="Coding harness"
-            >
-              {harnesses.map((p) => {
-                const active = activeProvider === p;
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`harness-chip ${active ? "active" : ""}`}
-                    disabled={switching || modelSaving || modeSaving}
-                    onClick={() => void selectHarness(p)}
-                  >
-                    <HarnessLogo
-                      provider={p}
-                      size={12}
-                      className="harness-chip-logo"
-                    />
-                    <span>{PROVIDER_LABELS[p]}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <HarnessPicker
+              providers={harnesses}
+              value={activeProvider}
+              disabled={switching || modelSaving || modeSaving}
+              onChange={(provider) => void selectHarness(provider)}
+            />
             {activeProvider ? (
               <div className="composer-pickers">
                 <ModePicker

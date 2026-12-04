@@ -1970,20 +1970,6 @@ code {
   flex-wrap: wrap;
 }
 
-.harness-bar {
-  display: flex;
-  gap: 0;
-  flex-wrap: nowrap;
-  align-items: center;
-  /* No inset padding — outer height must match .model-picker-trigger. */
-  padding: 0;
-  border-radius: var(--radius-pill);
-  background: var(--fill);
-  width: fit-content;
-  max-width: 100%;
-  min-height: 0;
-}
-
 .composer-pickers {
   display: flex;
   align-items: center;
@@ -2000,6 +1986,22 @@ code {
   align-items: center;
   min-width: 0;
   margin-left: 0;
+}
+
+.harness-picker .model-picker-menu {
+  right: auto;
+  left: 0;
+}
+
+.harness-picker .model-picker-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.harness-picker-logo {
+  flex-shrink: 0;
+  display: block;
 }
 
 .mode-picker .model-picker-trigger {
@@ -2099,44 +2101,6 @@ code {
 .model-picker-option.active {
   color: var(--accent-ink);
   background: var(--accent-soft);
-}
-
-.harness-chip {
-  border: none;
-  background: transparent;
-  /* Match .model-picker-trigger height / padding / radius. */
-  border-radius: var(--radius-pill);
-  padding: 6px 10px 6px 12px;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  letter-spacing: -0.014em;
-  line-height: 1.2;
-  color: var(--ink-soft);
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 0;
-  transition:
-    background var(--ease),
-    color var(--ease),
-    box-shadow var(--ease);
-}
-
-.harness-chip-logo {
-  flex-shrink: 0;
-  display: block;
-}
-
-.harness-chip:hover {
-  color: var(--ink);
-}
-
-.harness-chip.active {
-  color: var(--accent-ink);
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 1px 2px rgba(26, 31, 40, 0.08);
 }
 
 .chat-composer {
