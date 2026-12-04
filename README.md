@@ -1,6 +1,8 @@
-# Unified Agent Desktop
+# Agent Cowork
 
-Local **CLI** (`uad`) that serves a **browser UI** and bridges **Claude Code**, **OpenAI Codex**, **Cursor**, and **Google Antigravity** on your machine.
+Harnesses are becoming commodities; power users want to optimize for price. **Agent Cowork** bridges that gap — use all your powerful agents, cross-compatible with each other, in a single tool for your project.
+
+A local **CLI** (`uad` / `agent-cowork`) that serves a **browser UI** and bridges **Claude Code**, **OpenAI Codex**, **Cursor**, and **Google Antigravity** on your machine.
 
 Not Electron. Not a remote-only web app for v1.
 
