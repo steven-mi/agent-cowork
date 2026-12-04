@@ -2,19 +2,7 @@
   <img src="docs/demo.gif" alt="Agent Cowork — one desk for every harness" width="720" />
 </p>
 
-<table>
-  <tr>
-    <td valign="middle">
-      <h1>
-        <img src="docs/logo.svg" alt="" width="40" height="40" />
-        Agent Cowork
-      </h1>
-    </td>
-    <td valign="middle">
-      One desk for every harness — switch for price and power without leaving the thread.
-    </td>
-  </tr>
-</table>
+# <img src="docs/logo.svg" alt="" width="40" height="40" align="absmiddle"> Agent Cowork&emsp;<small>One desk for every harness — switch for price and power without leaving the thread.</small>
 
 Harnesses are becoming commodities; power users want to optimize for price. **Agent Cowork** bridges that gap — use all your powerful agents, cross-compatible with each other, in a single tool for your project.
 
