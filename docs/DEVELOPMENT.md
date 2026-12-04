@@ -2,7 +2,8 @@
 
 Contributor guide for **Agent Cowork** (CLI: `uad` / `agent-cowork`, Python package: `agent-cowork`, import: `unified_agent_desktop`).
 
-For install/run as a user, see the [README](../README.md).
+For install/run as a user, see the [README](../README.md).  
+For the always-on host + Tailscale layout, see [RECOMMENDED_SETUP.md](RECOMMENDED_SETUP.md).
 
 ## Prerequisites
 

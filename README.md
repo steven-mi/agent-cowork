@@ -4,6 +4,10 @@ Harnesses are becoming commodities; power users want to optimize for price. **Ag
 
 A local CLI (`uad` / `agent-cowork`) that serves a browser UI for **Claude Code**, **OpenAI Codex**, **Cursor**, and **Google Antigravity** on your machine.
 
+## Recommended setup
+
+Run Agent Cowork on an always-on machine (e.g. a Mac Mini) and open the UI from every device over Tailscale. See **[docs/RECOMMENDED_SETUP.md](docs/RECOMMENDED_SETUP.md)** for the short walkthrough (localhost vs Tailscale bind included).
+
 ## What you get
 
 - **Unified chat** across Claude Code, Codex, Cursor, and Antigravity
