@@ -28,6 +28,8 @@ interface Props {
   /** Active harness used when clicking New; null when none are Active. */
   defaultProvider: ProviderKind | null;
   settingsOpen: boolean;
+  /** Configuration id with an in-flight / streaming turn (sidebar status dot). */
+  workingChatId?: string | null;
   /** When true, render a compact rail instead of the full navbar. */
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
@@ -161,6 +163,7 @@ export function ConfigSidebar({
   dataDir,
   defaultProvider,
   settingsOpen,
+  workingChatId = null,
   collapsed = false,
   onToggleCollapsed,
   onSelect,
@@ -497,6 +500,7 @@ export function ConfigSidebar({
                               key={`project-${group.path}-${c.id}`}
                               config={c}
                               active={selectedId === c.id && !settingsOpen}
+                              working={workingChatId === c.id}
                               deleting={deletingId === c.id}
                               onSelect={() => selectChat(c.id)}
                               onDelete={() => void deleteChat(c.id, c.name)}
@@ -528,6 +532,7 @@ export function ConfigSidebar({
                 key={`recent-${c.id}`}
                 config={c}
                 active={selectedId === c.id && !settingsOpen}
+                working={workingChatId === c.id}
                 deleting={deletingId === c.id}
                 onSelect={() => selectChat(c.id)}
                 onDelete={() => void deleteChat(c.id, c.name)}
@@ -627,6 +632,7 @@ export function ConfigSidebar({
 function SessionRow({
   config,
   active,
+  working = false,
   deleting,
   onSelect,
   onDelete,
@@ -634,6 +640,7 @@ function SessionRow({
 }: {
   config: AgentConfiguration;
   active: boolean;
+  working?: boolean;
   deleting?: boolean;
   onSelect: () => void;
   onDelete: () => void;
@@ -643,16 +650,26 @@ function SessionRow({
   const dateLabel = formatChatDate(when);
   return (
     <div
-      className={`session-item ${nested ? "nested" : ""} ${active ? "active" : ""} ${deleting ? "deleting" : ""}`}
+      className={`session-item ${nested ? "nested" : ""} ${active ? "active" : ""} ${working ? "working" : ""} ${deleting ? "deleting" : ""}`}
+      aria-busy={working || undefined}
     >
       <button
         type="button"
         className="session-item-main"
         onClick={onSelect}
-        title={config.name}
+        title={working ? `${config.name} (working)` : config.name}
       >
         <div className="session-item-row">
-          <div className="name">{config.name}</div>
+          <div className="session-item-title">
+            {working ? (
+              <span
+                className="session-working-dot"
+                aria-label="Working"
+                title="Working"
+              />
+            ) : null}
+            <div className="name">{config.name}</div>
+          </div>
           {dateLabel ? (
             <time className="date" dateTime={when}>
               {dateLabel}

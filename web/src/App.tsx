@@ -42,6 +42,8 @@ export default function App() {
   const [harness, setHarness] = useState<ProviderKind>("claude-code");
   const [identity, setIdentity] = useState<HostIdentity | null>(null);
   const [focusMessageId, setFocusMessageId] = useState<string | null>(null);
+  /** Chat with an in-flight / streaming turn — drives sidebar progress dot. */
+  const [workingChatId, setWorkingChatId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem("uad.sidebarCollapsed") === "1";
@@ -190,6 +192,16 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [focusMessageId]);
 
+  const handleWorkingChange = useCallback(
+    (configurationId: string, working: boolean) => {
+      setWorkingChatId((prev) => {
+        if (working) return configurationId;
+        return prev === configurationId ? null : prev;
+      });
+    },
+    [],
+  );
+
   // Clear sheet editor when leaving chat routes.
   useEffect(() => {
     if (view !== "chat") setEditingId(null);
@@ -241,6 +253,7 @@ export default function App() {
         settingsOpen={view === "settings"}
         collapsed={sidebarCollapsed}
         onToggleCollapsed={toggleSidebarCollapsed}
+        workingChatId={workingChatId}
         onSelect={(id) => {
           goChat(id);
         }}
@@ -251,6 +264,7 @@ export default function App() {
         }}
         onDeleted={(id) => {
           setEditingId((prev) => (prev === id ? null : prev));
+          setWorkingChatId((prev) => (prev === id ? null : prev));
           void refresh().then(() => {
             if (selectedId === id) goChat(null);
           });
@@ -326,6 +340,7 @@ export default function App() {
               onOpenUsage={(provider) => openUsage(provider)}
               onSessionUpdated={() => void refresh()}
               onWorkspaceChange={() => void refresh()}
+              onWorkingChange={handleWorkingChange}
               focusMessageId={focusMessageId}
             />
             <BudgetPanel config={selected} onUsage={setUsage} />

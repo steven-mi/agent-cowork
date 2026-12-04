@@ -827,6 +827,14 @@ code {
   color: inherit;
 }
 
+.session-item-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
 .session-item .name {
   font-weight: 550;
   font-size: 13.5px;
@@ -835,6 +843,25 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.session-working-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 72%, var(--muted));
+  animation: session-working-pulse 1.35s ease-in-out infinite;
+}
+
+@keyframes session-working-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 .session-item-delete {

@@ -41,6 +41,8 @@ interface Props {
   onSessionUpdated?: () => void;
   /** Called after workspace path changes (active + optional session). */
   onWorkspaceChange?: () => void;
+  /** Notify parent when this chat starts/stops a streaming turn (sidebar indicator). */
+  onWorkingChange?: (configurationId: string, working: boolean) => void;
   focusMessageId?: string | null;
 }
 
@@ -56,11 +58,14 @@ export function ChatShell({
   onOpenUsage,
   onSessionUpdated,
   onWorkspaceChange,
+  onWorkingChange,
   focusMessageId,
 }: Props) {
   const [session, setSession] = useState<ChatSession | null>(null);
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
+  /** Configuration id with an in-flight turn (null when idle). */
+  const [sendingId, setSendingId] = useState<string | null>(null);
+  const sending = sendingId != null;
   const [switching, setSwitching] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -189,7 +194,9 @@ export function ChatShell({
     if (!config || !activeProvider || sending) return;
     const content = draft.trim();
     if (!content) return;
-    setSending(true);
+    const chatId = config.id;
+    setSendingId(chatId);
+    onWorkingChange?.(chatId, true);
     setError(null);
     setStreamStatus("Starting…");
     setStreamDraft("");
@@ -198,7 +205,7 @@ export function ChatShell({
     setDraft("");
     try {
       const finalEvent = await api.sendTurnStream(
-        config.id,
+        chatId,
         { content, provider: activeProvider },
         (event) => {
           const type = String(event.type || "");
@@ -248,7 +255,7 @@ export function ChatShell({
       // Only fall back when the stream route itself is missing (older servers).
       if (/404|not found|failed:\s*404/i.test(message)) {
         try {
-          const result = await api.sendTurn(config.id, {
+          const result = await api.sendTurn(chatId, {
             content,
             provider: activeProvider,
           });
@@ -265,7 +272,8 @@ export function ChatShell({
         }
       }
     } finally {
-      setSending(false);
+      setSendingId((prev) => (prev === chatId ? null : prev));
+      onWorkingChange?.(chatId, false);
       setStreamStatus(null);
       setStreamDraft("");
       setStreamThinking("");
@@ -467,7 +475,7 @@ export function ChatShell({
             </div>
           ))
         )}
-        {sending ? (
+        {sendingId && config?.id === sendingId ? (
           <div className="bubble assistant working" aria-live="polite">
             {streamThinking ? (
               <details
