@@ -73,6 +73,25 @@ def test_claude_nofolder_disables_tools(tmp_path: Path) -> None:
     assert "dontAsk" in cmd
 
 
+def test_claude_stream_json_requires_verbose(tmp_path: Path) -> None:
+    binary = tmp_path / "claude"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    for workspace in (str(tmp_path), None):
+        config: dict = {"settings": {"cliPath": str(binary), "outputFormat": "stream-json"}}
+        if workspace:
+            config["workspacePath"] = workspace
+        cmd = claude_code.build_command("hello", config=config, output_format="stream-json")
+        assert "--output-format" in cmd
+        assert cmd[cmd.index("--output-format") + 1] == "stream-json"
+        assert "--verbose" in cmd
+    text_cmd = claude_code.build_command(
+        "hello",
+        config={"settings": {"cliPath": str(binary), "outputFormat": "text"}},
+    )
+    assert "--verbose" not in text_cmd
+
+
 def test_codex_command_uses_exec(tmp_path: Path) -> None:
     binary = tmp_path / "codex"
     binary.write_text("#!/bin/sh\n", encoding="utf-8")

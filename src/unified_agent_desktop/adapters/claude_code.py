@@ -36,6 +36,10 @@ def build_command(
     fmt = str(settings.get("outputFormat") or output_format or "text").strip() or "text"
     # `--print` / `-p`: non-interactive; final answer on stdout.
     cmd: list[str] = [binary, "--print", "--output-format", fmt]
+    # Claude Code requires --verbose whenever --output-format is stream-json
+    # (folder and no-folder); otherwise the CLI exits with that requirement.
+    if fmt in {"stream-json", "streaming-json"}:
+        cmd.append("--verbose")
     cmd = append_model_flag(cmd, cfg)
 
     if is_conversation_only(cfg):

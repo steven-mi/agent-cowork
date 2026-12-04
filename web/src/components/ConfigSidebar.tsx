@@ -201,14 +201,15 @@ export function ConfigSidebar({
     function onKey(e: KeyboardEvent) {
       const key = e.key.toLowerCase();
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod || e.altKey || e.shiftKey) return;
-      if (key === "k") {
+      if (!mod || e.altKey) return;
+      // Cmd/Ctrl+K — Search (no Shift).
+      if (!e.shiftKey && key === "k") {
         e.preventDefault();
         setSearchOpen(true);
         return;
       }
-      if (key === "n") {
-        // Cmd/Ctrl+N — New chat (same binding style as ⌘K search).
+      // Cmd/Ctrl+Shift+O — New chat (avoids browser ⌘N / ⌘⇧N chrome).
+      if (e.shiftKey && key === "o") {
         e.preventDefault();
         void createNew();
       }
@@ -276,21 +277,21 @@ export function ConfigSidebar({
           className="btn primary new-chat-btn"
           title={
             typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
-              ? "New chat (⌘N)"
-              : "New chat (Ctrl+N)"
+              ? "New chat (⌘⇧O)"
+              : "New chat (Ctrl+Shift+O)"
           }
           aria-label={
             typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
-              ? "New chat (⌘N)"
-              : "New chat (Ctrl+N)"
+              ? "New chat (⌘⇧O)"
+              : "New chat (Ctrl+Shift+O)"
           }
           onClick={() => void createNew()}
         >
           <span>New</span>
           <kbd aria-hidden>
             {typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
-              ? "⌘N"
-              : "Ctrl+N"}
+              ? "⌘⇧O"
+              : "Ctrl+Shift+O"}
           </kbd>
         </button>
       </div>

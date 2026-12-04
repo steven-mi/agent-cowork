@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from functools import lru_cache
 from typing import Any
@@ -152,6 +153,24 @@ def adapter_status(config: dict[str, Any] | None = None) -> dict[str, Any]:
     }
 
 
+def _cursor_env(config: dict[str, Any] | None) -> dict[str, str] | None:
+    """Pass a stored profile API key as CURSOR_API_KEY when the process env lacks one."""
+    if os.environ.get("CURSOR_API_KEY", "").strip():
+        return None
+    cfg = config or {}
+    cid = str(cfg.get("id") or "").strip()
+    if not cid:
+        return None
+    try:
+        from unified_agent_desktop.secrets import read_secret
+    except ImportError:
+        return None
+    key = (read_secret(f"{cid}-apiKey") or "").strip()
+    if not key:
+        return None
+    return {"CURSOR_API_KEY": key}
+
+
 def run_oneshot(
     prompt: str,
     *,
@@ -175,7 +194,12 @@ def run_oneshot(
             "text": "",
             "provider": "cursor",
         }
-    result = run_command(cmd, cwd=resolve_run_cwd(config), timeout=timeout)
+    result = run_command(
+        cmd,
+        cwd=resolve_run_cwd(config),
+        timeout=timeout,
+        env=_cursor_env(config),
+    )
     text = extract_text_payload(result.get("text") or "")
     return {
         **result,

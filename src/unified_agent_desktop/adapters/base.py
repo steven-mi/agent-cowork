@@ -60,6 +60,24 @@ def get_adapter_status(
     return handler(config)
 
 
+def format_harness_error(provider: str, error: str | None) -> str:
+    """Rewrite raw CLI errors into actionable chat/Settings guidance."""
+    text = (error or "").strip() or "Harness returned no assistant text"
+    lower = text.lower()
+    if provider == "cursor" and (
+        "authentication required" in lower
+        or "cursor_api_key" in lower
+        or "agent login" in lower
+    ):
+        return (
+            "Cursor authentication required. Run `agent login` (or "
+            "`cursor-agent login`) in a terminal, or set CURSOR_API_KEY in the "
+            "environment that starts Agent Cowork. Then open Settings → Cursor "
+            "and retry."
+        )
+    return text
+
+
 def _normalize_adapter_result(
     provider: str, result: dict[str, Any]
 ) -> dict[str, Any]:
@@ -77,14 +95,13 @@ def _normalize_adapter_result(
             if not text and isinstance(payload.get("raw"), str):
                 text = payload["raw"].strip()
     ok = bool(result.get("ok")) and bool(text)
+    raw_error = None if ok else (result.get("error") or "Harness returned no assistant text")
     return {
         **result,
         "ok": ok,
         "provider": provider,
         "text": text,
-        "error": None
-        if ok
-        else (result.get("error") or "Harness returned no assistant text"),
+        "error": None if ok else format_harness_error(provider, str(raw_error)),
     }
 
 
@@ -178,10 +195,11 @@ def stream_adapter(
     replaced = False
     stdout_buf: list[str] = []
     use_stream_json = provider in _STREAM_JSON_PROVIDERS
+    stream_env = cursor._cursor_env(config) if provider == "cursor" else None
 
     if use_stream_json:
         for event in run_command_streaming(
-            cmd, cwd=resolve_run_cwd(config), timeout=timeout
+            cmd, cwd=resolve_run_cwd(config), timeout=timeout, env=stream_env
         ):
             if event.get("type") == "line":
                 line = str(event.get("text") or "")
@@ -222,6 +240,13 @@ def stream_adapter(
                 # Some CLIs exit 0 with only stream-json result envelopes.
                 if not ok and final_text and event.get("returncode") == 0:
                     ok = True
+                raw_error = None
+                if not ok:
+                    raw_error = (
+                        event.get("error")
+                        or event.get("stderr")
+                        or "Harness returned no assistant text"
+                    )
                 yield {
                     "type": "done",
                     "ok": ok,
@@ -229,11 +254,7 @@ def stream_adapter(
                     "text": final_text,
                     "error": None
                     if ok
-                    else (
-                        event.get("error")
-                        or event.get("stderr")
-                        or "Harness returned no assistant text"
-                    ),
+                    else format_harness_error(provider, str(raw_error)),
                     "command": cmd,
                     "returncode": event.get("returncode"),
                     "adapter": {**status, "binary": status.get("binary")},

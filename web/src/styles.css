@@ -339,7 +339,7 @@ code {
   font-size: 12.5px;
   font-weight: 550;
   letter-spacing: -0.012em;
-  border-radius: 980px;
+  border-radius: var(--radius-pill);
   min-height: 36px;
 }
 
@@ -397,7 +397,7 @@ code {
   gap: 8px;
   border: 0.5px solid var(--hairline);
   background: rgba(255, 255, 255, 0.55);
-  border-radius: 980px;
+  border-radius: var(--radius-pill);
   padding: 8px 12px;
   font-size: 12.5px;
   letter-spacing: -0.012em;
@@ -907,7 +907,7 @@ code {
   width: 32px;
   height: 32px;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink-soft);
   display: grid;
@@ -1090,6 +1090,31 @@ code {
   color: var(--muted);
   border-left: 1.5px solid color-mix(in srgb, var(--accent) 35%, var(--hairline));
   padding-left: 14px;
+}
+
+.bubble.system.error {
+  color: var(--ink-soft);
+  border-left-color: color-mix(in srgb, var(--danger) 55%, var(--hairline));
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
+  border-radius: var(--radius);
+  padding: 10px 12px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bubble.system.error.auth {
+  border-left-color: color-mix(in srgb, var(--danger) 70%, var(--hairline));
+}
+
+.chat-error-text {
+  white-space: pre-wrap;
+}
+
+.chat-error-action {
+  align-self: flex-start;
+  padding: 4px 10px;
+  font-size: 12px;
 }
 
 .bubble.user {
