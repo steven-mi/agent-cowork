@@ -18,6 +18,7 @@ import {
   normalizeHarnessModeId,
   normalizeHarnessModelId,
 } from "../../../shared/types";
+import { notifyChatComplete } from "../lib/notifications";
 import { formatWorkspacePath } from "../lib/workspace";
 import { HarnessLogo } from "./HarnessLogo";
 import { MarkdownMessage } from "./MarkdownMessage";
@@ -302,6 +303,11 @@ export function ChatShell({
     const content = draft.trim();
     if (!content) return;
     const chatId = config.id;
+    const notifyLabel =
+      session?.title?.trim() ||
+      config.name?.trim() ||
+      (activeProvider ? PROVIDER_LABELS[activeProvider] : null) ||
+      null;
     setSendingId(chatId);
     onWorkingChange?.(chatId, true);
     setError(null);
@@ -310,6 +316,8 @@ export function ChatShell({
     setStreamThinking("");
     setThinkingOpen(true);
     setDraft("");
+    let turnOk = true;
+    let turnError: string | null = null;
     try {
       const finalEvent = await api.sendTurnStream(
         chatId,
@@ -356,11 +364,16 @@ export function ChatShell({
       );
       onSessionUpdated?.();
       if (finalEvent && finalEvent.ok === false && finalEvent.error) {
-        setError(String(finalEvent.error));
+        const errText = String(finalEvent.error);
+        setError(errText);
+        turnOk = false;
+        turnError = errText;
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
+      turnOk = false;
+      turnError = message;
       // Only fall back when the stream route itself is missing (older servers).
       if (/404|not found|failed:\s*404/i.test(message)) {
         try {
@@ -370,14 +383,23 @@ export function ChatShell({
           });
           setSession(result.session);
           onSessionUpdated?.();
-          if (!result.ok && result.error) setError(result.error);
-          else setError(null);
+          if (!result.ok && result.error) {
+            setError(result.error);
+            turnOk = false;
+            turnError = result.error;
+          } else {
+            setError(null);
+            turnOk = true;
+            turnError = null;
+          }
         } catch (fallbackErr) {
-          setError(
+          const fallbackMessage =
             fallbackErr instanceof Error
               ? fallbackErr.message
-              : String(fallbackErr),
-          );
+              : String(fallbackErr);
+          setError(fallbackMessage);
+          turnOk = false;
+          turnError = fallbackMessage;
         }
       }
     } finally {
@@ -387,6 +409,11 @@ export function ChatShell({
       setStreamStatus(null);
       setStreamDraft("");
       setStreamThinking("");
+      notifyChatComplete({
+        ok: turnOk,
+        error: turnError,
+        label: notifyLabel,
+      });
       // Apply after the turn completes so the switch note matches reality.
       if (queued && queued !== turnProvider) {
         await applyHarnessSwitch(queued, turnProvider);
